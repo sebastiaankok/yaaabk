@@ -23,12 +23,15 @@
   let status = $state<AuthStatus | null>(null);
   let collapsed = $state(false);
   let collapsedReady = $state(false);
+  let tablet = $state(false);
   let drawerOpen = $state(false);
   let drawerElement = $state<HTMLDivElement | undefined>(undefined);
   let menuButton = $state<HTMLButtonElement | undefined>(undefined);
   let returnFocus: HTMLElement | null = null;
 
   const shell = $derived(resolveShell(page.url.pathname));
+  // Tablets get the rail even when the Developer prefers the expanded sidebar.
+  const rail = $derived(collapsed || tablet);
 
   // Re-check the session on every navigation and bounce the Developer to the
   // right step of the auth flow when they are not where they should be.
@@ -56,6 +59,17 @@
   onMount(() => {
     collapsed = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
     collapsedReady = true;
+
+    // Between the phone drawer and the desktop sidebar the shell is a rail:
+    // navigation stays one tap away without squeezing the page content.
+    const tabletQuery = window.matchMedia('(min-width: 768px) and (max-width: 1023.98px)');
+    const syncTablet = () => {
+      tablet = tabletQuery.matches;
+      if (tablet && drawerOpen) void closeDrawer(false);
+    };
+    syncTablet();
+    tabletQuery.addEventListener('change', syncTablet);
+    return () => tabletQuery.removeEventListener('change', syncTablet);
   });
 
   // The rail is a preference, not page state: remember it across reloads.
@@ -156,19 +170,19 @@
   <div class="min-h-dvh lg:flex">
     {#if status?.authenticated}
       <aside
-        class="sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex {collapsed
+        class="sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 md:flex {rail
           ? 'w-[72px]'
           : 'w-64'}"
         data-testid="sidebar"
-        data-collapsed={collapsed}
+        data-collapsed={rail}
       >
         <SidebarContent
           destination={shell.destination}
           username={status.user?.username ?? ''}
-          {collapsed}
+          collapsed={rail}
           onSignOut={() => void signOut()}
         />
-        <div class="border-t border-sidebar-border p-2">
+        <div class="border-t border-sidebar-border p-2 md:max-lg:hidden">
           <button
             type="button"
             onclick={toggleCollapsed}
@@ -191,7 +205,7 @@
     <div class="flex min-w-0 flex-1 flex-col">
       {#if status?.authenticated}
         <header
-          class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border-subtle bg-background/95 px-4 backdrop-blur lg:hidden"
+          class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border-subtle bg-background/95 px-4 backdrop-blur md:hidden"
         >
           <button
             type="button"
@@ -215,7 +229,7 @@
   </div>
 
   {#if drawerOpen && status?.authenticated}
-    <div class="fixed inset-0 z-50 lg:hidden">
+    <div class="fixed inset-0 z-50 md:hidden">
       <button
         type="button"
         tabindex="-1"

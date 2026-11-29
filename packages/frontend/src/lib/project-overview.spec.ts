@@ -18,9 +18,13 @@ describe('nextAction', () => {
     });
   });
 
-  it('offers no primary action once the active Plan is accepted', () => {
-    expect(nextAction({ id: 'plan-1', version: 3, acceptedAt: '2026-02-02T00:00:00.000Z' })).toBe(
-      null,
-    );
+  it('opens the issue board once the active Plan is accepted', () => {
+    expect(
+      nextAction({ id: 'plan-1', version: 3, acceptedAt: '2026-02-02T00:00:00.000Z' }),
+    ).toEqual({
+      id: 'open-issues',
+      label: 'Open the issue board',
+      detail: 'Plan v3 is accepted. Its Issues are ready for Agents to implement.',
+    });
   });
 });

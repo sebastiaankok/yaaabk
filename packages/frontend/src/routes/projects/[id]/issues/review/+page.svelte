@@ -17,12 +17,14 @@
   } from '#lib/api.js';
   import { groupByWave, reviewItems, type WaveGroup } from '#lib/issue-review.js';
   import { describePush } from '#lib/issue-sync.js';
+  import ErrorAlert from '#lib/components/error-alert.svelte';
   import Markdown from '#lib/markdown.svelte';
   import PageHeader from '#lib/components/page-header.svelte';
   import ProjectTabs from '#lib/components/project-tabs.svelte';
   import { Alert, AlertDescription, AlertTitle } from '#lib/components/ui/alert/index.js';
   import { Badge } from '#lib/components/ui/badge/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { Select } from '#lib/components/ui/select/index.js';
   import { Card, CardContent, CardHeader } from '#lib/components/ui/card/index.js';
   import {
     Close as DialogClose,
@@ -47,11 +49,13 @@
   const shell = $derived(resolveShell(page.url.pathname, project?.name));
   let plans = $state<Plan[]>([]);
   let issues = $state<Issue[]>([]);
+  let reloadToken = $state(0);
   let graph = $state<IssueGraph | null>(null);
   let selectedId = $state<string | null>(null);
   let loading = $state(true);
   let error = $state<string | null>(null);
   let busy = $state(false);
+  let pending = $state<'accept' | 'sync' | null>(null);
   let confirmOpen = $state(false);
   let acceptError = $state<string | null>(null);
   let notice = $state<string | null>(null);
@@ -109,6 +113,11 @@
     return cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
   }
 
+  /** Retries the Plan review load after a failure. */
+  function reload(): void {
+    reloadToken += 1;
+  }
+
   function progressOf(plan: Plan) {
     return planProgress(plan, issues);
   }
@@ -138,6 +147,8 @@
   // Load the project, its Plan versions and all of their Issues once the route is known.
   $effect(() => {
     const id = projectId;
+    // Reading the token re-runs the load when the Developer asks to retry.
+    if (reloadToken < 0) return;
     if (id === undefined) return;
     let cancelled = false;
     loading = true;
@@ -169,6 +180,7 @@
     error = null;
     acceptError = null;
     busy = true;
+    pending = 'accept';
     try {
       const accepted = await acceptPlan(projectId, selectedPlan.id);
       confirmOpen = false;
@@ -184,6 +196,7 @@
       acceptError = describe(cause);
     } finally {
       busy = false;
+      pending = null;
     }
   }
 
@@ -192,6 +205,7 @@
     error = null;
     notice = null;
     busy = true;
+    pending = 'sync';
     try {
       const pushed = await pushIssues(projectId, selectedPlan.id);
       await refresh(projectId, selectedPlan.id);
@@ -200,6 +214,7 @@
       error = describe(cause);
     } finally {
       busy = false;
+      pending = null;
     }
   }
 </script>
@@ -218,10 +233,7 @@
     </div>
   </div>
 {:else if error !== null && project === null}
-  <Alert variant="destructive">
-    <AlertTitle>Could not load the Plan review</AlertTitle>
-    <AlertDescription>{error}</AlertDescription>
-  </Alert>
+  <ErrorAlert title="Could not load the Plan review" message={error} onRetry={reload} />
 {:else if project !== null}
   {@const currentProjectId = project.id}
   <PageHeader
@@ -235,10 +247,7 @@
   </PageHeader>
 
   {#if error !== null}
-    <Alert variant="destructive">
-      <AlertTitle>Something went wrong</AlertTitle>
-      <AlertDescription>{error}</AlertDescription>
-    </Alert>
+    <ErrorAlert title="Something went wrong" message={error} onRetry={reload} />
   {/if}
   {#if notice !== null}
     <p class="bg-success-subtle text-success rounded-lg px-3 py-2 text-sm" role="status">
@@ -274,11 +283,11 @@
           <label for="plan-version-select" class="mb-1 block text-sm font-medium">
             Plan version
           </label>
-          <select
+          <Select
             id="plan-version-select"
             value={selectedId ?? ''}
             onchange={(event) => select(event.currentTarget.value)}
-            class="border-input bg-background focus-visible:ring-ring/50 h-11 w-full rounded-lg border px-3 text-sm focus-visible:ring-3 focus-visible:outline-none"
+            class="h-11"
           >
             {#each plans as version (version.id)}
               <option value={version.id}>
@@ -287,7 +296,7 @@
                 )}
               </option>
             {/each}
-          </select>
+          </Select>
         </div>
 
         <nav aria-labelledby="versions-heading" class="hidden min-w-0 lg:block">
@@ -519,7 +528,7 @@
                   onclick={() => void retrySync()}
                   disabled={busy}
                 >
-                  Retry GitHub sync
+                  {pending === 'sync' ? 'Syncing…' : 'Retry GitHub sync'}
                 </Button>
               </AlertDescription>
             </Alert>
@@ -595,7 +604,7 @@
             }}
             disabled={busy}
           >
-            Accept plan
+            {pending === 'accept' ? 'Accepting…' : 'Accept plan'}
           </Button>
         </div>
       </section>
@@ -625,7 +634,7 @@
           onclick={() => void accept()}
           data-testid="confirm-accept"
         >
-          Accept Plan v{selectedPlan?.version ?? ''}
+          {pending === 'accept' ? 'Accepting…' : `Accept Plan v${selectedPlan?.version ?? ''}`}
         </Button>
       </div>
     </DialogContent>

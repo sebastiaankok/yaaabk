@@ -23,6 +23,7 @@
     type ModelCatalogueView,
   } from '#lib/api.js';
   import { canForceFinish, finishHint, isFinishReady } from '#lib/grill-finish.js';
+  import ErrorAlert from '#lib/components/error-alert.svelte';
   import ModelCombobox from '#lib/components/model-combobox.svelte';
   import PageHeader from '#lib/components/page-header.svelte';
   import ProjectTabs from '#lib/components/project-tabs.svelte';
@@ -55,6 +56,7 @@
   let session = $state<GrillSessionView | null>(null);
   let loading = $state(true);
   let error = $state<string | null>(null);
+  let reloadToken = $state(0);
   let finishConflict = $state<{ message: string; missing: string[] } | null>(null);
   let confirmingCancel = $state(false);
 
@@ -64,6 +66,7 @@
   let mode = $state<ProjectMode>('guided');
   let modelError = $state<string | null>(null);
   let busy = $state(false);
+  let pending = $state<'start' | 'finish' | 'cancel' | 'activate' | null>(null);
   let terminalStatus = $state<TerminalConnectionStatus>('connecting');
   let terminalError = $state<string | null>(null);
 
@@ -112,6 +115,11 @@
     return cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
   }
 
+  /** Retries the Plan page load after a failure. */
+  function reload(): void {
+    reloadToken += 1;
+  }
+
   async function refreshPlans(id: string): Promise<void> {
     const [nextPlans, nextIssues] = await Promise.all([listPlans(id), listIssues(id)]);
     plans = nextPlans;
@@ -121,6 +129,8 @@
   // Load the project, its plan history and any session that survived a refresh.
   $effect(() => {
     const id = projectId;
+    // Reading the token re-runs the load when the Developer asks to retry.
+    if (reloadToken < 0) return;
     if (id === undefined) return;
     let cancelled = false;
     loading = true;
@@ -230,6 +240,7 @@
     finishConflict = null;
     confirmingCancel = false;
     busy = true;
+    pending = 'start';
     try {
       session = await startGrill(projectId, idea.trim(), modelChoice.trim(), mode);
       if (project !== null) project = { ...project, lastModel: session.model };
@@ -240,6 +251,7 @@
       error = describe(cause);
     } finally {
       busy = false;
+      pending = null;
     }
   }
 
@@ -249,6 +261,7 @@
     finishConflict = null;
     confirmingCancel = false;
     busy = true;
+    pending = 'finish';
     try {
       const published = await finishGrill(projectId, session.id, { force });
       session = null;
@@ -267,6 +280,7 @@
       }
     } finally {
       busy = false;
+      pending = null;
     }
   }
 
@@ -281,6 +295,7 @@
     error = null;
     finishConflict = null;
     busy = true;
+    pending = 'cancel';
     try {
       await cancelGrill(projectId, session.id);
       session = null;
@@ -292,6 +307,7 @@
       error = describe(cause);
     } finally {
       busy = false;
+      pending = null;
     }
   }
 
@@ -299,6 +315,7 @@
     if (projectId === undefined || busy) return;
     error = null;
     busy = true;
+    pending = 'activate';
     try {
       await activatePlan(projectId, version.id);
       await refreshPlans(projectId);
@@ -307,6 +324,7 @@
       error = describe(cause);
     } finally {
       busy = false;
+      pending = null;
     }
   }
 </script>
@@ -322,9 +340,7 @@
     <Skeleton class="h-40 w-full rounded-xl" />
   </div>
 {:else if error !== null && project === null}
-  <p class="bg-destructive-subtle text-destructive rounded-lg px-3 py-2 text-sm" role="alert">
-    {error}
-  </p>
+  <ErrorAlert title="Could not load this Plan page" message={error} onRetry={reload} />
 {:else if project !== null}
   {@const currentProjectId = project.id}
   {@const currentMode = projectModeLabel(project.mode)}
@@ -371,9 +387,7 @@
   </dl>
 
   {#if error !== null}
-    <p class="bg-destructive-subtle text-destructive rounded-lg px-3 py-2 text-sm" role="alert">
-      {error}
-    </p>
+    <ErrorAlert title="Something went wrong" message={error} onRetry={reload} />
   {/if}
 
   <div class="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -441,7 +455,7 @@
                       ? 'ring-primary/50 animate-pulse ring-2 [animation-duration:3s] motion-reduce:animate-none'
                       : ''}
                   >
-                    Finish
+                    {pending === 'finish' ? 'Finishing…' : 'Finish'}
                   </Button>
                   <Button
                     variant="outline"
@@ -449,7 +463,7 @@
                     onclick={requestCancel}
                     disabled={busy}
                   >
-                    Cancel session
+                    {pending === 'cancel' ? 'Cancelling…' : 'Cancel session'}
                   </Button>
                 </div>
               </div>
@@ -686,7 +700,7 @@
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
                 {#if !version.isActive}
                   <Button variant="outline" onclick={() => void activate(version)} disabled={busy}>
-                    Activate
+                    {pending === 'activate' ? 'Activating…' : 'Activate'}
                   </Button>
                 {/if}
               </div>

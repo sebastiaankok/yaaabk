@@ -987,7 +987,13 @@ test('edits and deletes the open issue', async ({ page }) => {
   });
 
   await panel.getByRole('button', { name: 'Delete' }).click();
-  await panel.getByRole('button', { name: 'Confirm delete' }).click();
+
+  const confirm = panel.getByRole('alertdialog', { name: 'Delete “Schema v2”?' });
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText('This removes the Issue from YAAABK');
+  await expect(confirm).toContainText('GitHub issue is not deleted');
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await confirm.getByRole('button', { name: 'Delete Issue' }).click();
 
   await expect(panel).toBeHidden();
   await expect(card(page, 'Schema v2')).toBeHidden();
@@ -1116,6 +1122,25 @@ test.describe('on a phone', () => {
     ({ viewport }) => (viewport?.width ?? 0) >= 768,
     'the lane tabs are the phone projection of the board',
   );
+
+  test('keeps the board toolbar controls at least 44px tall', async ({ page }) => {
+    await mockBoard(page);
+
+    await page.goto('/projects/p1/issues');
+
+    const toolbar = page.getByTestId('board-toolbar');
+    const controls = [
+      toolbar.getByRole('searchbox', { name: 'Search issues' }),
+      toolbar.getByRole('button', { name: /Filters/ }),
+      toolbar.getByRole('combobox', { name: 'Sort issues' }),
+    ];
+
+    for (const control of controls) {
+      await expect(control).toBeVisible();
+      const box = await control.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  });
 
   test('projects the lanes as tabs with counts and switches between them', async ({ page }) => {
     await mockBoard(page);

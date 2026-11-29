@@ -151,7 +151,13 @@
                 class="min-w-0 flex-1 truncate rounded-md bg-muted px-3 py-2 font-mono text-xs"
                 title={challenge.secret}>{challenge.secret}</code
               >
-              <Button type="button" variant="outline" size="sm" class="h-9" onclick={copySecret}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                class="h-11 md:h-9"
+                onclick={copySecret}
+              >
                 Copy
               </Button>
             </div>

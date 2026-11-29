@@ -20,8 +20,10 @@
     CardHeader,
     CardTitle,
   } from '#lib/components/ui/card/index.js';
+  import ErrorAlert from '#lib/components/error-alert.svelte';
   import { Input } from '#lib/components/ui/input/index.js';
   import PageHeader from '#lib/components/page-header.svelte';
+  import { Skeleton } from '#lib/components/ui/skeleton/index.js';
   import { Textarea } from '#lib/components/ui/textarea/index.js';
   import { affordabilityWarning, formatUsd } from '#lib/openrouter-balance.js';
   import { resolveShell } from '#lib/shell.js';
@@ -40,6 +42,7 @@
   const shell = $derived(resolveShell(page.url.pathname));
   let settings = $state<SettingsView | null>(null);
   let loadFailure = $state<string | null>(null);
+  let reloadToken = $state(0);
 
   let githubMode = $state<GitHubCredentialMode>('app');
   let githubAppId = $state('');
@@ -90,9 +93,14 @@
             : 'No unsaved changes',
   );
 
+  // Reading the token re-runs the load when the Developer asks to retry.
   $effect(() => {
+    if (reloadToken < 0) return;
+    let cancelled = false;
+    loadFailure = null;
     getSettings()
       .then((view) => {
+        if (cancelled) return;
         const mode: GitHubCredentialMode =
           view.githubPat !== undefined && view.githubAppId === undefined ? 'pat' : 'app';
         const budget =
@@ -105,10 +113,19 @@
         snapshot = { githubMode: mode, defaultIssueBudgetDollars: budget };
         void loadCredits();
       })
-      .catch(() => {
-        loadFailure = 'Could not load settings. Please try again.';
+      .catch((cause) => {
+        if (cancelled) return;
+        loadFailure = cause instanceof ApiError ? cause.message : 'Could not load settings.';
       });
+    return () => {
+      cancelled = true;
+    };
   });
+
+  /** Retries the initial settings load. */
+  function reload(): void {
+    reloadToken += 1;
+  }
 
   function describe(cause: unknown): string {
     return cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
@@ -216,9 +233,20 @@
   />
 
   {#if loadFailure !== null}
-    <p class="text-sm text-red-600">{loadFailure}</p>
+    <ErrorAlert title="Could not load settings" message={loadFailure} onRetry={reload} />
   {:else if settings === null}
-    <p class="text-sm text-neutral-500">Loading…</p>
+    <div
+      data-testid="settings-loading"
+      role="region"
+      aria-label="Loading settings"
+      aria-busy="true"
+      class="flex flex-col gap-4"
+    >
+      <Skeleton class="h-5 w-80 max-w-full" />
+      {#each [1, 2, 3] as card (card)}
+        <Skeleton class="h-56 w-full rounded-xl" />
+      {/each}
+    </div>
   {:else}
     <p class="text-sm text-muted-foreground">
       Credentials are stored encrypted and never shown again — only a masked hint.
@@ -470,7 +498,7 @@
             </p>
             {#if creditsWarning !== null}
               <p
-                class="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                class="bg-warning-subtle text-warning rounded-md border border-warning/30 p-3 text-sm"
                 data-testid="balance-warning"
               >
                 {creditsWarning}

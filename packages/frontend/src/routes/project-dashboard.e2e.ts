@@ -101,6 +101,33 @@ test('asks for a review while the active Plan is unaccepted', async ({ page }) =
   ).toBeVisible();
 });
 
+test('shows a load failure near the content with a retry', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/api/auth/status', (route) =>
+    route.fulfill({
+      json: { setupComplete: true, authenticated: true, user: { id: 'u', username: 'alice' } },
+    }),
+  );
+  await page.route('**/api/models', (route) => route.fulfill({ json: MODELS }));
+  await page.route('**/api/projects/p1/overview', (route) => {
+    attempts += 1;
+    return attempts === 1
+      ? route.fulfill({ status: 500, json: { message: 'Database unavailable' } })
+      : route.fulfill({ json: overview() });
+  });
+
+  await gotoHydrated(page, '/projects/p1');
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Could not load this Project');
+  await expect(alert).toContainText('Database unavailable');
+
+  await alert.getByRole('button', { name: 'Retry' }).click();
+
+  await expect(page.getByRole('heading', { level: 1, name: 'todo-app' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('shows the pending review and active run count in the project tabs', async ({ page }) => {
   await mockProject(
     page,
@@ -264,7 +291,7 @@ test('polls active work and the plan banner without clobbering unsaved forms', a
   expect(patches).toHaveLength(0);
 });
 
-test('offers no primary action when the active plan is accepted', async ({ page }) => {
+test('opens the issue board when the active plan is accepted', async ({ page }) => {
   await mockProject(
     page,
     overview({
@@ -274,10 +301,14 @@ test('offers no primary action when the active plan is accepted', async ({ page 
 
   await gotoHydrated(page, '/projects/p1');
 
-  await expect(page.getByTestId('primary-action')).toHaveCount(0);
+  const action = page.getByTestId('primary-action');
+  await expect(action).toHaveText('Open the issue board');
+  await expect(action).toHaveAttribute('href', '/projects/p1/issues');
+  await expect(
+    page.getByText('Plan v2 is accepted. Its Issues are ready for Agents to implement.'),
+  ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Start a Plan' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Review Plan/ })).toHaveCount(0);
-  await expect(page.getByText(/not accepted/)).toHaveCount(0);
 });
 
 test('saves the project agent model and clears it', async ({ page }) => {

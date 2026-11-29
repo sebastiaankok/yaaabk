@@ -1,6 +1,6 @@
 import type { OverviewPlan } from '@yaaabk/stats';
 
-export type NextActionId = 'start-plan' | 'review-plan';
+export type NextActionId = 'start-plan' | 'review-plan' | 'open-issues';
 
 /** The single primary action a Project overview offers a Developer. */
 export interface NextAction {
@@ -10,12 +10,12 @@ export interface NextAction {
 }
 
 /**
- * Resolves the one action that moves a Project forward: publish a first Plan or
- * review the Plan waiting for acceptance. An accepted Plan needs no action: the
- * project tabs already lead to its Issues.
- * The page turns the id into a route so the model stays free of URL building.
+ * Resolves the one action that moves a Project forward: publish a first Plan,
+ * review the Plan waiting for acceptance, or open the Issue board once its Plan
+ * is accepted. The page turns the id into a route so the model stays free of
+ * URL building.
  */
-export function nextAction(activePlan: OverviewPlan | null): NextAction | null {
+export function nextAction(activePlan: OverviewPlan | null): NextAction {
   if (activePlan !== null && activePlan.acceptedAt === null) {
     return {
       id: 'review-plan',
@@ -25,7 +25,11 @@ export function nextAction(activePlan: OverviewPlan | null): NextAction | null {
   }
 
   if (activePlan !== null) {
-    return null;
+    return {
+      id: 'open-issues',
+      label: 'Open the issue board',
+      detail: `Plan v${activePlan.version} is accepted. Its Issues are ready for Agents to implement.`,
+    };
   }
 
   return {

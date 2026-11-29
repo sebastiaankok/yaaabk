@@ -159,6 +159,25 @@ test('remembers a collapsed sidebar as an icon rail across reloads', async ({ pa
   await expect(sidebar.getByRole('link', { name: 'Projects' })).toBeVisible();
 });
 
+test.describe('on a tablet', () => {
+  test.use({ viewport: { width: 800, height: 900 } });
+
+  test('keeps navigation as an icon rail instead of the phone drawer', async ({ page }) => {
+    await mockApp(page);
+    await gotoHydrated(page, '/');
+
+    const sidebar = page.getByTestId('sidebar');
+    await expect(sidebar).toBeVisible();
+    await expect(sidebar).toHaveAttribute('data-collapsed', 'true');
+    await expect(sidebar.getByRole('link', { name: 'Projects' })).toBeVisible();
+    await expect
+      .poll(() => sidebar.evaluate((element) => element.getBoundingClientRect().width))
+      .toBeLessThan(100);
+    await expect(page.getByRole('button', { name: 'Open navigation' })).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+  });
+});
+
 test('marks the active destination and exposes project tabs and breadcrumbs', async ({ page }) => {
   test.skip(test.info().project.name === 'mobile', 'the sidebar destination check is desktop-only');
   await mockApp(page);

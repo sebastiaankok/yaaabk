@@ -14,6 +14,7 @@
     type ModelCatalogueView,
   } from '#lib/api.js';
   import { runLabel } from '#lib/agent-run.js';
+  import ErrorAlert from '#lib/components/error-alert.svelte';
   import PageHeader from '#lib/components/page-header.svelte';
   import ProjectTabs from '#lib/components/project-tabs.svelte';
   import { Badge } from '#lib/components/ui/badge/index.js';
@@ -28,6 +29,7 @@
     Trigger as DialogTrigger,
   } from '#lib/components/ui/dialog/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
+  import { Skeleton } from '#lib/components/ui/skeleton/index.js';
   import { hasErrors, validateExportTarget, type ExportTargetErrors } from '#lib/export-project.js';
   import { pollWhileVisible } from '#lib/polling.js';
   import { projectModeLabel } from '#lib/project-mode.js';
@@ -37,9 +39,19 @@
   const projectId = $derived(page.params.id);
 
   let overview = $state<ProjectOverview | null>(null);
+  let reloadToken = $state(0);
   const project = $derived(overview?.project ?? null);
   const shell = $derived(resolveShell(page.url.pathname, project?.name));
   const action = $derived(overview === null ? null : nextAction(overview.activePlan));
+  const actionHref = $derived(
+    project === null || action === null
+      ? null
+      : action.id === 'start-plan'
+        ? resolve('/projects/[id]/plan', { id: project.id })
+        : action.id === 'review-plan'
+          ? resolve('/projects/[id]/issues/review', { id: project.id })
+          : resolve('/projects/[id]/issues', { id: project.id }),
+  );
   let error = $state<string | null>(null);
   let confirming = $state(false);
   let busy = $state(false);
@@ -66,6 +78,11 @@
     return cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
   }
 
+  /** Reloads the Project after a failed fetch. */
+  function reload(): void {
+    reloadToken += 1;
+  }
+
   /** The date and time of a run, trimmed to the minute, in the API's UTC form. */
   function clock(at: string): string {
     return at.slice(0, 16).replace('T', ' ');
@@ -75,6 +92,8 @@
   // agent-model selector offers.
   $effect(() => {
     const id = projectId;
+    // Reading the token re-runs the load when the Developer asks to retry.
+    if (reloadToken < 0) return;
     if (id === undefined) return;
     let cancelled = false;
     error = null;
@@ -187,11 +206,22 @@
 </svelte:head>
 
 {#if error !== null && project === null}
-  <p class="rounded-md bg-destructive-subtle px-3 py-2 text-sm text-destructive" role="alert">
-    {error}
-  </p>
+  <ErrorAlert title="Could not load this Project" message={error} onRetry={reload} />
 {:else if project === null}
-  <p class="text-sm text-muted-foreground">Loading project…</p>
+  <div
+    data-testid="project-loading"
+    role="region"
+    aria-label="Loading project"
+    aria-busy="true"
+    class="flex flex-col gap-4"
+  >
+    <Skeleton class="h-9 w-64" />
+    <Skeleton class="h-5 w-96 max-w-full" />
+    <div class="grid gap-4 lg:grid-cols-2">
+      <Skeleton class="h-48 w-full rounded-xl" />
+      <Skeleton class="h-48 w-full rounded-xl" />
+    </div>
+  </div>
 {:else}
   <PageHeader title={project.name} purpose={project.description} breadcrumbs={shell.breadcrumbs}>
     {#snippet actions()}
@@ -230,9 +260,7 @@
         {#if action !== null}
           <div class="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:items-end">
             <Button
-              href={action.id === 'start-plan'
-                ? resolve('/projects/[id]/plan', { id: project.id })
-                : resolve('/projects/[id]/issues/review', { id: project.id })}
+              href={actionHref}
               class="h-11 w-full px-5 text-base sm:w-auto"
               data-testid="primary-action"
             >
@@ -295,9 +323,7 @@
   {/if}
 
   {#if error !== null}
-    <p class="bg-destructive-subtle text-destructive rounded-lg px-3 py-2 text-sm" role="alert">
-      {error}
-    </p>
+    <ErrorAlert title="Could not refresh this Project" message={error} onRetry={reload} />
   {/if}
 
   <div class="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2" data-testid="project-details">

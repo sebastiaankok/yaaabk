@@ -4,8 +4,10 @@
   import type { ProjectStats, RunHistoryEntry } from '@yaaabk/stats';
   import { compactTokens } from '#lib/agent-run.js';
   import { ApiError, getProject, getProjectStats } from '#lib/api.js';
+  import ErrorAlert from '#lib/components/error-alert.svelte';
   import PageHeader from '#lib/components/page-header.svelte';
   import ProjectTabs from '#lib/components/project-tabs.svelte';
+  import { Select } from '#lib/components/ui/select/index.js';
   import { Skeleton } from '#lib/components/ui/skeleton/index.js';
   import { resolveShell } from '#lib/shell.js';
   import {
@@ -40,6 +42,7 @@
   let stats = $state<ProjectStats | null>(null);
   let loading = $state(true);
   let error = $state<string | null>(null);
+  let reloadToken = $state(0);
   let days = $state<(typeof RANGES)[number]>(30);
   let sort = $state<RunSort>('newest');
   let statusFilter = $state<RunStatusFilter>('all');
@@ -86,6 +89,11 @@
     return cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
   }
 
+  /** Retries the Project and stats load after a failure. */
+  function reload(): void {
+    reloadToken += 1;
+  }
+
   function statusClass(status: RunHistoryEntry['status']): string {
     if (status === 'success') return 'bg-success-subtle text-success';
     if (status === 'failed') return 'bg-destructive-subtle text-destructive';
@@ -119,9 +127,11 @@
     activeIndex = next;
   }
 
-  // Load the Project and its stats whenever the route or range changes.
+  // Load the Project and its stats whenever the route, range or retry changes.
   $effect(() => {
     const id = projectId;
+    // Reading the token re-runs the load when the Developer asks to retry.
+    if (reloadToken < 0) return;
     if (id === undefined) return;
     const range = rangeForDays(days);
     let cancelled = false;
@@ -151,9 +161,7 @@
 </svelte:head>
 
 {#if error !== null && stats === null}
-  <p class="rounded-md bg-destructive-subtle px-3 py-2 text-sm text-destructive" role="alert">
-    {error}
-  </p>
+  <ErrorAlert title="Could not load these stats" message={error} onRetry={reload} />
 {:else if project === null && stats === null && !loading}
   <p class="text-sm text-muted-foreground">Project not found.</p>
 {:else if project === null || stats === null}
@@ -191,7 +199,7 @@
             type="button"
             onclick={() => (days = option)}
             aria-pressed={days === option}
-            class="rounded-md border px-3 py-1.5 text-sm {days === option
+            class="min-h-11 rounded-md border px-3 text-sm md:min-h-0 md:py-1.5 {days === option
               ? 'border-primary bg-primary text-primary-foreground'
               : 'border-border-subtle hover:bg-muted'}"
           >
@@ -206,9 +214,7 @@
   </PageHeader>
 
   {#if error !== null}
-    <p class="rounded-md bg-destructive-subtle px-3 py-2 text-sm text-destructive" role="alert">
-      {error}
-    </p>
+    <ErrorAlert title="Could not refresh these stats" message={error} onRetry={reload} />
   {/if}
 
   {#if loading}
@@ -427,7 +433,7 @@
       <h2 id="status-heading" class="text-sm font-semibold text-foreground">Issue status</h2>
       {#if donutTotal === 0}
         <p class="py-6 text-sm text-muted-foreground">
-          No Issues in this Project yet. Statuses appear here once Issues exist.
+          No Issues in this Project yet. Publish a Plan to create the first ones.
         </p>
       {:else}
         <div class="mt-3 flex flex-wrap items-center gap-6">
@@ -552,27 +558,23 @@
       <div class="flex flex-wrap gap-2 text-sm">
         <label class="flex items-center gap-1">
           <span class="text-muted-foreground">Sort</span>
-          <select
-            bind:value={sort}
-            aria-label="Sort runs"
-            class="rounded-md border border-border-subtle px-2 py-1"
-          >
+          <Select bind:value={sort} aria-label="Sort runs" class="h-11 w-auto md:h-9">
             <option value="newest">Newest</option>
             <option value="cost">Cost</option>
             <option value="duration">Duration</option>
-          </select>
+          </Select>
         </label>
         <label class="flex items-center gap-1">
           <span class="text-muted-foreground">Status</span>
-          <select
+          <Select
             bind:value={statusFilter}
             aria-label="Filter by status"
-            class="rounded-md border border-border-subtle px-2 py-1"
+            class="h-11 w-auto md:h-9"
           >
             {#each STATUS_FILTERS as option (option)}
               <option value={option}>{option === 'all' ? 'All' : option}</option>
             {/each}
-          </select>
+          </Select>
         </label>
       </div>
     </div>
@@ -584,7 +586,7 @@
           <button
             type="button"
             onclick={() => (statusFilter = 'all')}
-            class="mt-3 rounded-md border border-border-subtle px-3 py-1.5 text-sm hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            class="hover:bg-muted focus-visible:ring-ring/50 mt-3 min-h-11 rounded-md border border-border-subtle px-3 text-sm focus-visible:ring-3 focus-visible:outline-none md:min-h-0 md:py-1.5"
           >
             Clear status filter
           </button>
