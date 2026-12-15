@@ -53,7 +53,11 @@ const TOOLS: readonly ToolDefinition[] = [
             type: 'object',
             properties: {
               title: { type: 'string', description: 'Short, unique, imperative title.' },
-              body: { type: 'string', description: 'What to build, as Markdown.' },
+              body: {
+                type: 'string',
+                description:
+                  'What to build, as Markdown, with an "## Acceptance criteria" section containing at least one checkbox item.',
+              },
               summary: {
                 type: 'string',
                 maxLength: 200,
@@ -62,18 +66,17 @@ const TOOLS: readonly ToolDefinition[] = [
               },
               labels: {
                 type: 'array',
-                items: {
-                  type: 'string',
-                  enum: ['ready', 'needs-human', 'blocked', 'refinement-needed'],
-                },
+                minItems: 1,
+                items: { type: 'string', enum: ['ready'] },
+                description: 'Always ["ready"]; generated Issues are always ready.',
               },
               depends_on: {
                 type: 'array',
                 items: { type: 'string' },
-                description: 'Titles of Issues that must be implemented first.',
+                description: 'Titles of Issues that must be implemented first; [] when none.',
               },
             },
-            required: ['title', 'summary'],
+            required: ['title', 'body', 'summary', 'labels', 'depends_on'],
           },
         },
       },

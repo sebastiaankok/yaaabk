@@ -22,7 +22,7 @@ const PRD = '# Todo app\n\nA plan.';
 const ISSUES = [
   {
     title: 'Add a todo',
-    body: 'Persist it.',
+    body: '## Acceptance criteria\n\n- [ ] `bun test` passes and persists the todo.',
     summary: 'Add a todo and persist it.',
     labels: ['ready'],
     depends_on: [],

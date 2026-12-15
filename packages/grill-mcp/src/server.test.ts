@@ -262,7 +262,17 @@ describe('reporting tools', () => {
     });
 
     const response = await server.handle(
-      call(12, 'report_issues', { issues: [{ title: 'Save a bookmark', summary: 'A summary.' }] }),
+      call(12, 'report_issues', {
+        issues: [
+          {
+            title: 'Save a bookmark',
+            summary: 'A summary.',
+            body: '## Acceptance criteria\n\n- [ ] `bun test` passes.',
+            labels: ['ready'],
+            depends_on: [],
+          },
+        ],
+      }),
     );
 
     const result = response?.result as TextResult;
