@@ -108,6 +108,63 @@ describe('createGitHubContentsClient', () => {
     expect(calls[0]?.method).toBe('GET');
   });
 
+  it('writes base64 content as decoded bytes and skips identical binary writes', async () => {
+    const bytes = Buffer.from([0, 1, 255, 128, 10]);
+    const encoded = bytes.toString('base64');
+    const { fetch: fetchImpl, calls } = scriptedFetch([
+      json({ message: 'Not Found' }, 404),
+      json({ content: { sha: 'bin-sha' } }, 201),
+      json({
+        type: 'file',
+        path: 'docs/reference/a.bin',
+        sha: 'bin-sha',
+        encoding: 'base64',
+        content: encoded,
+      }),
+    ]);
+
+    const contents = client(fetchImpl);
+    const created = await contents.writeFile('acme/todo-app', 'docs/reference/a.bin', {
+      content: encoded,
+      encoding: 'base64',
+      message: 'upload',
+    });
+    const unchanged = await contents.writeFile('acme/todo-app', 'docs/reference/a.bin', {
+      content: encoded,
+      encoding: 'base64',
+      message: 'upload again',
+    });
+
+    expect(created).toEqual({ ok: true, value: { status: 'created', sha: 'bin-sha' } });
+    expect(calls[1]?.body).toMatchObject({ content: encoded });
+    expect(unchanged).toEqual({ ok: true, value: { status: 'unchanged', sha: 'bin-sha' } });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('lists a directory and treats a missing directory as empty', async () => {
+    const { fetch: fetchImpl, calls } = scriptedFetch([
+      json([
+        { name: 'guide.md', path: 'docs/reference/guide.md', sha: 'a', size: 12, type: 'file' },
+        { name: 'nested', path: 'docs/reference/nested', sha: 'b', size: 0, type: 'dir' },
+      ]),
+      json({ message: 'Not Found' }, 404),
+    ]);
+    const contents = client(fetchImpl);
+
+    const listed = await contents.listDirectory('acme/todo-app', 'docs/reference');
+    const missing = await contents.listDirectory('acme/todo-app', 'docs/absent');
+
+    expect(listed).toEqual({
+      ok: true,
+      value: [
+        { name: 'guide.md', path: 'docs/reference/guide.md', sha: 'a', size: 12, type: 'file' },
+        { name: 'nested', path: 'docs/reference/nested', sha: 'b', size: 0, type: 'dir' },
+      ],
+    });
+    expect(missing).toEqual({ ok: true, value: [] });
+    expect(calls[1]?.url).toBe('https://api.github.com/repos/acme/todo-app/contents/docs/absent');
+  });
+
   it('updates an existing file with its current SHA', async () => {
     const { fetch: fetchImpl, calls } = scriptedFetch([
       json(contentFile('# Plan v1\nOld\n', 'old-sha')),

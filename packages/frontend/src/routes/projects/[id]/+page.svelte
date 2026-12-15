@@ -10,8 +10,11 @@
     exportProject,
     getProjectOverview,
     listModels,
+    listProjectFiles,
     updateProject,
+    uploadProjectFile,
     type ModelCatalogueView,
+    type ProjectFile,
   } from '#lib/api.js';
   import { runLabel } from '#lib/agent-run.js';
   import PageHeader from '#lib/components/page-header.svelte';
@@ -56,6 +59,14 @@
     project?.agentModel ?? catalogue?.defaultModel ?? 'the environment default',
   );
 
+  let referenceFiles = $state<ProjectFile[]>([]);
+  let filesLoading = $state(true);
+  let filesError = $state<string | null>(null);
+  let uploadError = $state<string | null>(null);
+  let uploadMessage = $state<string | null>(null);
+  let uploading = $state(false);
+  let fileInput = $state<HTMLInputElement | null>(null);
+
   let exportOwner = $state('');
   let exportRepoName = $state('');
   let exportErrors = $state<ExportTargetErrors>({});
@@ -97,6 +108,28 @@
     };
   });
 
+  // Load the Project's uploaded reference files whenever the route id changes.
+  $effect(() => {
+    const id = projectId;
+    if (id === undefined) return;
+    let cancelled = false;
+    filesLoading = true;
+    filesError = null;
+    listProjectFiles(id)
+      .then((files) => {
+        if (!cancelled) referenceFiles = files;
+      })
+      .catch((cause) => {
+        if (!cancelled) filesError = describe(cause);
+      })
+      .finally(() => {
+        if (!cancelled) filesLoading = false;
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
   // Keep the in-flight work and the Plan banner fresh while the page is on
   // screen. Only the overview is replaced: the agent-model input and the export
   // form hold their own state, so a poll must not write over what the Developer
@@ -124,6 +157,51 @@
       stop();
     };
   });
+
+  /** Reloads the reference-file list from the Project repository. */
+  async function refreshReferenceFiles(): Promise<void> {
+    if (projectId === undefined) return;
+    try {
+      referenceFiles = await listProjectFiles(projectId);
+      filesError = null;
+    } catch (cause) {
+      filesError = describe(cause);
+    }
+  }
+
+  /** Uploads the selected files one at a time and refreshes the list. */
+  async function uploadFiles(selected: FileList | null): Promise<void> {
+    if (projectId === undefined || selected === null || selected.length === 0 || uploading) return;
+    const files = [...selected];
+    uploading = true;
+    uploadError = null;
+    uploadMessage = null;
+    let uploaded = 0;
+    try {
+      for (const file of files) {
+        await uploadProjectFile(projectId, file);
+        uploaded += 1;
+      }
+      uploadMessage =
+        uploaded === 1 ? `Uploaded ${files[0]!.name}` : `Uploaded ${uploaded} reference files`;
+    } catch (cause) {
+      uploadError = cause instanceof ApiError ? cause.message : 'Upload failed. Please try again.';
+      if (uploaded > 0) {
+        uploadMessage = `Uploaded ${uploaded} of ${files.length} files`;
+      }
+    } finally {
+      if (uploaded > 0) await refreshReferenceFiles();
+      uploading = false;
+      if (fileInput !== null) fileInput.value = '';
+    }
+  }
+
+  /** Formats a file size for the reference-file list. */
+  function formatBytes(size: number): string {
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  }
 
   /** Saves the project-wide model for issue agents; an empty choice clears it. */
   async function saveAgentModel(): Promise<void> {
@@ -407,6 +485,65 @@
       </CardContent>
     </Card>
   </div>
+
+  <Card aria-labelledby="reference-files-heading" data-testid="reference-files-card">
+    <CardHeader>
+      <h2 id="reference-files-heading" class="text-lg font-medium tracking-tight">
+        Reference files
+      </h2>
+      <p class="text-sm text-muted-foreground">
+        Upload documents, specs or images for the agent to use. They are committed to
+        <code>docs/reference/</code> in the repository, so new Grill-Me Sessions and Agent runs read them
+        from the clone.
+      </p>
+    </CardHeader>
+    <CardContent>
+      <label class="flex flex-col gap-2 text-sm font-medium text-foreground" for="reference-files">
+        Upload files (max 5 MB each)
+        <Input
+          id="reference-files"
+          type="file"
+          multiple
+          bind:ref={fileInput}
+          onchange={(event) => void uploadFiles(event.currentTarget.files)}
+          disabled={uploading}
+          class="h-auto max-w-md cursor-pointer py-1.5 text-base md:text-sm"
+        />
+      </label>
+      <div aria-live="polite" class="mt-2 min-h-5">
+        {#if uploading}
+          <p class="text-xs text-muted-foreground">Uploading…</p>
+        {:else if uploadMessage !== null}
+          <p class="text-success text-xs">{uploadMessage}</p>
+        {/if}
+      </div>
+      {#if uploadError !== null}
+        <p class="text-destructive mt-1 text-xs" role="alert">{uploadError}</p>
+      {/if}
+      <div class="mt-3">
+        {#if filesLoading}
+          <p class="text-sm text-muted-foreground">Loading files…</p>
+        {:else if filesError !== null}
+          <p class="text-destructive text-sm" role="alert">{filesError}</p>
+        {:else if referenceFiles.length === 0}
+          <p class="text-sm text-muted-foreground">No reference files uploaded yet.</p>
+        {:else}
+          <ul aria-label="Reference files" class="flex flex-col gap-2">
+            {#each referenceFiles as file (file.path)}
+              <li
+                class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-border-subtle px-3 py-2 text-sm"
+              >
+                <span class="min-w-0 break-all font-medium text-foreground">{file.name}</span>
+                <span class="text-xs text-muted-foreground">
+                  <code>{file.path}</code> · {formatBytes(file.size)}
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    </CardContent>
+  </Card>
 
   <details class="group bg-card rounded-xl border border-border-subtle" data-testid="advanced">
     <summary

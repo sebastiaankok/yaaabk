@@ -18,6 +18,8 @@ request once you finish. Do not open a pull request yourself.
   boundaries, data decisions and out-of-scope constraints the Issue must respect;
 - the **repository** you are working in, already on your branch, with its
   dependencies installed;
+- the Developer's **reference files** in `docs/reference/` when they exist —
+  read the ones relevant to the Issue for requirements, designs or examples;
 - an **OpenRouter key** scoped to a per-issue budget, exposed as
   `OPENROUTER_API_KEY`;
 - **`kubectl`** access to your **Project's Kubernetes namespace** as the

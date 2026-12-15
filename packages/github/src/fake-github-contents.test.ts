@@ -50,4 +50,30 @@ describe('createFakeGitHubContents', () => {
     expect(result).toEqual({ ok: false, error });
     expect(contents.files('acme/todo-app')).toEqual([]);
   });
+
+  it('stores binary writes and lists only direct children of a directory', async () => {
+    const contents = createFakeGitHubContents();
+    const bytes = new Uint8Array([0, 2, 255]);
+    await contents.writeFile('acme/todo-app', 'docs/reference/a.bin', {
+      content: Buffer.from(bytes).toString('base64'),
+      encoding: 'base64',
+      message: 'upload',
+    });
+    await contents.writeFile('acme/todo-app', 'docs/reference/nested/b.txt', {
+      content: 'nested',
+      message: 'nested',
+    });
+    await contents.writeFile('acme/todo-app', 'docs/plans/v1.md', {
+      content: '# plan',
+      message: 'plan',
+    });
+
+    expect(contents.fileBytes('acme/todo-app', 'docs/reference/a.bin')).toEqual(Buffer.from(bytes));
+    const listed = await contents.listDirectory('acme/todo-app', 'docs/reference');
+
+    expect(listed).toEqual({
+      ok: true,
+      value: [expect.objectContaining({ name: 'a.bin', path: 'docs/reference/a.bin', size: 3 })],
+    });
+  });
 });

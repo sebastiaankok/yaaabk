@@ -52,6 +52,9 @@ async function mockProject(
     }),
   );
   await page.route('**/api/models', (route) => route.fulfill({ json: MODELS }));
+  await page.route('**/api/projects/p1/files', (route) =>
+    route.fulfill({ json: { directory: 'docs/reference', files: [] } }),
+  );
 }
 
 /**
@@ -471,4 +474,64 @@ test('exports the project to the developer github account', async ({ page }) => 
   await expect(page.getByText('Project exported to dev/todo')).toBeVisible();
   expect(exports).toHaveLength(1);
   expect(exports[0]?.body).toEqual({ owner: 'dev', repoName: 'todo' });
+});
+
+test('uploads reference files and lists them from the repository', async ({ page }) => {
+  await mockProject(page);
+  let files = [{ name: 'existing.md', path: 'docs/reference/existing.md', sha: 'sha-1', size: 12 }];
+  const uploads: string[] = [];
+  await page.route('**/api/projects/p1/files', async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postData() ?? '';
+      uploads.push(body);
+      const added = { name: 'brief.md', path: 'docs/reference/brief.md', sha: 'sha-2', size: 8 };
+      files = [...files, added];
+      await route.fulfill({ status: 201, json: { file: added, status: 'created' } });
+      return;
+    }
+    await route.fulfill({ json: { directory: 'docs/reference', files } });
+  });
+
+  await gotoHydrated(page, '/projects/p1');
+
+  const card = page.getByTestId('reference-files-card');
+  await expect(card.getByText('existing.md', { exact: true })).toBeVisible();
+  await expect(card.getByText('docs/reference/existing.md')).toBeVisible();
+
+  await page.getByLabel('Upload files (max 5 MB each)').setInputFiles({
+    name: 'brief.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# Brief\n'),
+  });
+
+  await expect(card.getByText('Uploaded brief.md')).toBeVisible();
+  const list = card.getByRole('list', { name: 'Reference files' });
+  await expect(list.getByText('brief.md', { exact: true })).toBeVisible();
+  await expect(list.getByText('existing.md', { exact: true })).toBeVisible();
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0]).toContain('filename="brief.md"');
+  expect(uploads[0]).toContain('# Brief');
+});
+
+test('reports a failed reference file upload in place', async ({ page }) => {
+  await mockProject(page);
+  await page.route('**/api/projects/p1/files', async (route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({
+        status: 413,
+        json: { error: 'too-large', message: 'Files must be at most 5 MB' },
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await gotoHydrated(page, '/projects/p1');
+  await page.getByLabel('Upload files (max 5 MB each)').setInputFiles({
+    name: 'huge.bin',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('x'),
+  });
+
+  await expect(page.getByRole('alert')).toHaveText('Files must be at most 5 MB');
 });

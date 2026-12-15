@@ -347,6 +347,10 @@ function resolveGitHubContents(settingsModule: SettingsModule): GitHubContents {
       const built = await build();
       return built.ok ? built.client.readFile(...args) : fail('readFile', built);
     },
+    listDirectory: async (...args) => {
+      const built = await build();
+      return built.ok ? built.client.listDirectory(...args) : fail('listDirectory', built);
+    },
     writeFile: async (...args) => {
       const built = await build();
       return built.ok ? built.client.writeFile(...args) : fail('writeFile', built);

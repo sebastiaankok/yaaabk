@@ -60,6 +60,10 @@ export function buildGrillSessionPrompt(input: GrillSessionPromptInput): string 
     '',
     'You are running inside a Pod in the Project Namespace with the cloned repository in your workspace. When a question can be answered by reading the code or by inspecting the running workloads, inspect it instead of asking the Developer. Use read-only `kubectl` for pods, logs, deployments, services, configmaps, events and HTTPRoutes. You cannot read Secrets and you must not change the cluster.',
   );
+  lines.push(
+    '',
+    'Reference files uploaded by the Developer live in `docs/reference/` in the repository when present. Read the relevant ones before asking a question they answer.',
+  );
   lines.push('', "The Developer's idea:", '"""', input.idea.trim(), '"""');
   if (
     input.activePlan !== undefined &&
