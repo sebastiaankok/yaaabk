@@ -56,9 +56,10 @@ export class ApiError extends Error {
 const API_BASE = PUBLIC_API_BASE_URL.replace(/\/$/, '');
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', ...init.headers },
+    headers: isFormData ? init.headers : { 'content-type': 'application/json', ...init.headers },
     credentials: 'include',
   });
 
@@ -319,6 +320,37 @@ export function exportProject(
   return request<Project>(`/api/projects/${encodeURIComponent(id)}/export`, {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+}
+
+/** A reference file committed under `docs/reference/` in the Project repository. */
+export interface ProjectFile {
+  name: string;
+  path: string;
+  sha: string | null;
+  size: number;
+  status?: 'created' | 'updated' | 'unchanged';
+}
+
+export interface ProjectFileUploadResult {
+  file: ProjectFile;
+  status: 'created' | 'updated' | 'unchanged';
+}
+
+/** Lists the Project's uploaded reference files from its repository. */
+export function listProjectFiles(projectId: string): Promise<ProjectFile[]> {
+  return request<{ directory: string; files: ProjectFile[] }>(
+    `/api/projects/${encodeURIComponent(projectId)}/files`,
+  ).then((body) => body.files);
+}
+
+/** Uploads one reference file and commits it under `docs/reference/`. */
+export function uploadProjectFile(projectId: string, file: File): Promise<ProjectFileUploadResult> {
+  const form = new FormData();
+  form.append('file', file);
+  return request<ProjectFileUploadResult>(`/api/projects/${encodeURIComponent(projectId)}/files`, {
+    method: 'POST',
+    body: form,
   });
 }
 

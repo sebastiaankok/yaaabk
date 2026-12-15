@@ -1,4 +1,9 @@
-import type { GitHubFile, GitHubContents, WriteGitHubFileInput } from './contents';
+import type {
+  GitHubContents,
+  GitHubDirectoryEntry,
+  GitHubFile,
+  WriteGitHubFileInput,
+} from './contents';
 import { githubError, kindForStatus, messageOf, toGitHubError } from './errors';
 import type { GitHubError, GitHubErrorKind } from './types';
 
@@ -18,6 +23,14 @@ interface RawContentFile {
   content?: string;
 }
 
+interface RawContentEntry {
+  name: string;
+  path: string;
+  sha: string;
+  size?: number;
+  type: 'file' | 'dir' | 'symlink';
+}
+
 interface RawWriteResponse {
   content?: { sha?: string };
 }
@@ -31,21 +44,34 @@ function encodePath(path: string): string {
 }
 
 /** Decodes GitHub's base64 file payload, tolerating embedded newlines. */
-function decodeContent(raw: RawContentFile): GitHubFile {
+function decodeBytes(raw: RawContentFile): Buffer {
   const encoded = (raw.content ?? '').replace(/\s/g, '');
+  return Buffer.from(encoded, 'base64');
+}
+
+/** Decodes GitHub's base64 file payload to text. */
+function decodeContent(raw: RawContentFile): GitHubFile {
   return {
     path: raw.path,
     sha: raw.sha,
-    content: Buffer.from(encoded, 'base64').toString('utf8'),
+    content: decodeBytes(raw).toString('utf8'),
   };
+}
+
+/** Turns `content` into bytes according to its declared encoding. */
+function encodeInput(input: WriteGitHubFileInput): Buffer {
+  return input.encoding === 'base64'
+    ? Buffer.from(input.content, 'base64')
+    : Buffer.from(input.content, 'utf8');
 }
 
 /**
  * Builds the {@link GitHubContents} port on the REST API.
  *
  * Thin by design, matching the Issues and Pulls clients: it speaks only the
- * requests recording an accepted Plan needs, maps failures to typed errors, and
- * turns an exhausted rate limit into the dedicated `rate-limited` kind.
+ * requests recording a Plan and uploading Project files need, maps failures to
+ * typed errors, and turns an exhausted rate limit into the dedicated
+ * `rate-limited` kind.
  */
 export function createGitHubContentsClient(options: GitHubContentsClientOptions): GitHubContents {
   const apiBaseUrl = (options.apiBaseUrl ?? 'https://api.github.com').replace(/\/$/, '');
@@ -102,16 +128,15 @@ export function createGitHubContentsClient(options: GitHubContentsClientOptions)
     }
   }
 
-  /** Reads one file, mapping `404` to absence rather than failure. */
-  async function read(repo: string, path: string): Promise<GitHubFile | null> {
+  /** Reads one file's raw GitHub response, mapping `404` to absence. */
+  async function readRaw(repo: string, path: string): Promise<RawContentFile | null> {
     try {
-      const raw = await send<RawContentFile>('read-file', () =>
+      return await send<RawContentFile>('read-file', () =>
         fetchImpl(`${apiBaseUrl}/repos/${repo}/contents/${encodePath(path)}`, {
           method: 'GET',
           headers: headers(),
         }),
       );
-      return decodeContent(raw);
     } catch (error) {
       if (
         typeof error === 'object' &&
@@ -127,22 +152,61 @@ export function createGitHubContentsClient(options: GitHubContentsClientOptions)
   return {
     async readFile(repo, path) {
       try {
-        return { ok: true, value: await read(repo, path) };
+        const raw = await readRaw(repo, path);
+        return { ok: true, value: raw === null ? null : decodeContent(raw) };
       } catch (error) {
         return { ok: false, error: toGitHubError('read-file', error) };
       }
     },
 
-    async writeFile(repo, path, input: WriteGitHubFileInput) {
+    async listDirectory(repo, path) {
       try {
-        const existing = await read(repo, path);
-        if (existing !== null && existing.content === input.content) {
+        let entries: RawContentEntry[];
+        try {
+          const raw = await send<RawContentEntry[] | RawContentEntry>('list-directory', () =>
+            fetchImpl(`${apiBaseUrl}/repos/${repo}/contents/${encodePath(path)}`, {
+              method: 'GET',
+              headers: headers(),
+            }),
+          );
+          entries = Array.isArray(raw) ? raw : [raw];
+        } catch (error) {
+          if (
+            typeof error === 'object' &&
+            error !== null &&
+            (error as { kind?: unknown }).kind === 'not-found'
+          ) {
+            entries = [];
+          } else {
+            throw error;
+          }
+        }
+        const value: GitHubDirectoryEntry[] = entries
+          .filter((entry): entry is RawContentEntry => entry.type !== undefined)
+          .map((entry) => ({
+            name: entry.name,
+            path: entry.path,
+            sha: entry.sha,
+            size: entry.size ?? 0,
+            type: entry.type,
+          }));
+        return { ok: true, value };
+      } catch (error) {
+        return { ok: false, error: toGitHubError('list-directory', error) };
+      }
+    },
+
+    async writeFile(repo, path, input) {
+      try {
+        const existing = await readRaw(repo, path);
+        const bytes = encodeInput(input);
+        if (existing !== null && decodeBytes(existing).equals(bytes)) {
           return { ok: true, value: { status: 'unchanged', sha: existing.sha } };
         }
 
         const payload: { message: string; content: string; sha?: string } = {
           message: input.message,
-          content: Buffer.from(input.content, 'utf8').toString('base64'),
+          content: bytes.toString('base64'),
         };
         if (existing !== null) payload.sha = existing.sha;
 

@@ -81,6 +81,9 @@ async function mockApp(page: Page, options: { authenticated?: boolean } = {}): P
     route.fulfill({ json: { models: [], defaultModel: 'openrouter/default-model' } }),
   );
   await page.route('**/api/projects/p1/overview', (route) => route.fulfill({ json: OVERVIEW }));
+  await page.route('**/api/projects/p1/files', (route) =>
+    route.fulfill({ json: { directory: 'docs/reference', files: [] } }),
+  );
   await page.route(/\/api\/projects\/p1\/stats(\?.*)?$/, (route) => route.fulfill({ json: STATS }));
   await page.route('**/api/projects/p1/plans/active', (route) => route.fulfill({ json: PLAN }));
   await page.route('**/api/projects/p1/plans', (route) =>

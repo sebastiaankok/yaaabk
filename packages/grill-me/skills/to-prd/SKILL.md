@@ -12,8 +12,9 @@ session, a reviewer or an Agent reads instead of the conversation.
 ## 1. Gather what the conversation settled
 
 Read the conversation you just had and the Project's active Plan, when there is
-one. Explore the repository when a fact matters; do not re-ask decisions the
-Developer already made.
+one. Explore the repository when a fact matters; the Developer's uploaded
+reference files in `docs/reference/` are part of that context. Do not re-ask
+decisions the Developer already made.
 
 - The problem and who has it.
 - The chosen approach and the alternatives that were rejected, with the reason.

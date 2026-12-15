@@ -20,6 +20,7 @@ import { issueSyncRoutes } from './issue-sync-routes';
 import { modelRoutes } from './model-routes';
 import { overviewRoutes } from './overview-routes';
 import { planRoutes } from './plan-routes';
+import { projectFileRoutes } from './project-file-routes';
 import { projectRoutes } from './project-routes';
 import { settingsRoutes } from './settings-routes';
 import { statsRoutes } from './stats-routes';
@@ -111,6 +112,7 @@ export function createApp(options: AppOptions): Hono {
     issueRoutes(options.issues, options.projects, options.models, options.issueBudgets),
   );
   app.route('/', issueSyncRoutes(options.issueSync, options.projects));
+  app.route('/', projectFileRoutes(options.projects, options.contents));
   app.route('/', agentRoutes(options.agents, options.projects));
   app.route('/', statsRoutes(options.issues, options.agents, options.projects));
   app.route('/', overviewRoutes(options.projects, options.plans, options.issues, options.agents));
