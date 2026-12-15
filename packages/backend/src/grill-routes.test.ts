@@ -529,7 +529,15 @@ describe('POST /api/grill-sessions/:sessionId/report', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...bearer(token) },
       body: JSON.stringify({
-        issues: [{ title: 'Save a bookmark', summary: 'Save a link for later.' }],
+        issues: [
+          {
+            title: 'Save a bookmark',
+            body: '## Acceptance criteria\n\n- [ ] `bun test` passes.',
+            summary: 'Save a link for later.',
+            labels: ['ready'],
+            depends_on: [],
+          },
+        ],
       }),
     });
 
@@ -583,7 +591,7 @@ describe('POST /api/projects/:id/grill/:sessionId/finish', () => {
       issues: [
         {
           title: 'Save a bookmark',
-          body: 'Persist a bookmark.',
+          body: '## Acceptance criteria\n\n- [ ] `bun test` passes and persists a bookmark.',
           summary: 'Save a bookmark for later.',
           labels: ['ready'],
           depends_on: [],
@@ -855,9 +863,10 @@ describe('GET /api/projects/:id/grill/:sessionId/terminal', () => {
         issues: [
           {
             title: 'Survive the reconnect',
-            body: 'Keep going.',
+            body: '## Acceptance criteria\n\n- [ ] `bun test` passes after a reconnect.',
             summary: 'Keep working after a reconnect.',
             labels: ['ready'],
+            depends_on: [],
           },
         ],
       }),

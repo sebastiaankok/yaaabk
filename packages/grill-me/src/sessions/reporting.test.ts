@@ -74,7 +74,7 @@ const PRD = '# Personal Bookmarks\n\nSave links and find them again.';
 const ISSUES = [
   {
     title: 'Save a bookmark',
-    body: 'A form that persists a bookmark.',
+    body: '## Acceptance criteria\n\n- [ ] `bun test` passes and persists a bookmark.',
     summary: 'Save a bookmark for later.',
     labels: ['ready'],
     depends_on: [],

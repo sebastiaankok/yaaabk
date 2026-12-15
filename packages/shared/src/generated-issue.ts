@@ -19,21 +19,37 @@ export interface GeneratedIssueReport {
 export type GeneratedIssueReportResult =
   { ok: true; value: GeneratedIssueReport[] } | { ok: false; message: string };
 
+/** Workflow labels YAAABK owns. Generated Issues always carry `ready`. */
+const WORKFLOW_LABELS = new Set(['ready', 'refinement-needed', 'blocked', 'needs-human']);
+
 function stringArray(value: unknown): string[] | undefined {
-  if (value === undefined) return [];
   if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
     return [...value];
   }
   return undefined;
 }
 
+/** Whether a body has an `## Acceptance criteria` section with a checkbox item. */
+function hasAcceptanceCriteria(body: string): boolean {
+  const lines = body.split(/\r?\n/);
+  const heading = lines.findIndex((line) => /^##\s+Acceptance criteria\s*$/i.test(line.trim()));
+  if (heading === -1) return false;
+  for (let index = heading + 1; index < lines.length; index += 1) {
+    const line = lines[index]?.trim() ?? '';
+    if (/^#{1,6}\s+/.test(line)) return false;
+    if (/^[-*]\s+\[[ xX]\]\s+\S/.test(line)) return true;
+  }
+  return false;
+}
+
 /**
  * Validates and normalises an agent-reported Issue list.
  *
  * Rejects the whole list when any entry is malformed, so a session never stores
- * a half-formed draft. Every issue needs a valid summary. Optional `body`,
- * `labels` and `depends_on` default to an empty value. The reported labels are
- * stored as they are; YAAABK never relabels a generated Issue.
+ * a half-formed draft. Every issue needs a title, summary, non-empty body with
+ * an `## Acceptance criteria` checklist, labels including `ready` and a
+ * `depends_on` array (empty when it has no dependencies). YAAABK never relabels
+ * a generated Issue, so a report carrying another workflow label is rejected.
  */
 export function normaliseGeneratedIssues(value: unknown): GeneratedIssueReportResult {
   if (!Array.isArray(value)) {
@@ -49,21 +65,52 @@ export function normaliseGeneratedIssues(value: unknown): GeneratedIssueReportRe
     if (typeof title !== 'string' || title.trim() === '') {
       return { ok: false, message: `Issue at index ${index} is missing a title` };
     }
+    const issueTitle = title.trim();
     const parsedSummary = normaliseSummary(summary);
     if (!parsedSummary.ok) {
-      return { ok: false, message: `Issue "${title}" is missing a valid summary` };
+      return { ok: false, message: `Issue "${issueTitle}" is missing a valid summary` };
+    }
+    if (typeof body !== 'string' || body.trim() === '') {
+      return { ok: false, message: `Issue "${issueTitle}" is missing a body` };
+    }
+    if (!hasAcceptanceCriteria(body)) {
+      return {
+        ok: false,
+        message: `Issue "${issueTitle}" needs an "## Acceptance criteria" section with at least one checkbox item`,
+      };
+    }
+    if (!Array.isArray(labels)) {
+      return { ok: false, message: `Issue "${issueTitle}" is missing labels; use ["ready"]` };
     }
     const parsedLabels = stringArray(labels);
     if (parsedLabels === undefined) {
-      return { ok: false, message: `Issue "${title}" has a non-string labels entry` };
+      return { ok: false, message: `Issue "${issueTitle}" has a non-string labels entry` };
+    }
+    if (!parsedLabels.includes('ready')) {
+      return { ok: false, message: `Issue "${issueTitle}" must include the "ready" label` };
+    }
+    const conflicting = parsedLabels.find(
+      (label) => WORKFLOW_LABELS.has(label) && label !== 'ready',
+    );
+    if (conflicting !== undefined) {
+      return {
+        ok: false,
+        message: `Issue "${issueTitle}" must not use the "${conflicting}" label; generated Issues are always ready`,
+      };
+    }
+    if (!Array.isArray(dependsOn)) {
+      return {
+        ok: false,
+        message: `Issue "${issueTitle}" is missing depends_on; use [] when there are no dependencies`,
+      };
     }
     const parsedDependencies = stringArray(dependsOn);
     if (parsedDependencies === undefined) {
-      return { ok: false, message: `Issue "${title}" has a non-string depends_on entry` };
+      return { ok: false, message: `Issue "${issueTitle}" has a non-string depends_on entry` };
     }
     issues.push({
-      title: title.trim(),
-      body: typeof body === 'string' ? body : '',
+      title: issueTitle,
+      body,
       summary: parsedSummary.value,
       labels: parsedLabels,
       depends_on: parsedDependencies,
