@@ -23,6 +23,13 @@ export const DEFAULT_AGENT_IMAGE = 'yaaabk/agent:0.1.0';
 export const DEFAULT_ACTIVE_DEADLINE_SECONDS = 30 * 60;
 
 /**
+ * Extra token validity beyond an attempt's deadline. A GitHub App installation
+ * token lives about an hour, so asking for this margin makes the provider mint
+ * a fresh token instead of handing a Job one that dies mid-run.
+ */
+export const GITHUB_TOKEN_VALIDITY_MARGIN_MS = 5 * 60 * 1000;
+
+/**
  * Seconds a review attempt may run before Kubernetes kills its pod.
  *
  * A review judges a diff CI already checked; anything beyond ten minutes is
@@ -94,7 +101,7 @@ export function jobName(
     : `${base}-attempt-${attempt}`;
 }
 
-/** The working PVC name for a run, retained after the Job ends. */
+/** The working PVC name for a run, deleted once the run finishes. */
 export function pvcName(
   issueId: string,
   attempt: number,

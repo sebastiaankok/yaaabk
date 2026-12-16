@@ -44,6 +44,8 @@ interface HarnessOverrides {
   ids?: string[];
   /** Hook the module calls just before forgetting a removed Project. */
   onRemoved?: (projectId: string) => Promise<void> | void;
+  /** Overrides the ingress domain Projects attach their HTTPRoutes under. */
+  ingressDomain?: string;
 }
 
 /**
@@ -76,6 +78,7 @@ function harness(overrides: HarnessOverrides = {}): Harness {
     repositories,
     ...(token === null ? {} : { githubToken: token }),
     ...(overrides.onRemoved === undefined ? {} : { onRemoved: overrides.onRemoved }),
+    ...(overrides.ingressDomain === undefined ? {} : { ingressDomain: overrides.ingressDomain }),
     ids: () => ids[next++] ?? PROJECT_ID,
     clock: () => clock.now,
     logger: silentLogger,
@@ -129,6 +132,7 @@ describe('create', () => {
       repoFullName: 'acme/todo-app',
       repoUrl: 'https://github.com/acme/todo-app',
       namespace: 'yaaabk-a1b2c3d4',
+      ingressUrl: 'https://todo-app.otohgunga.nl',
       lastModel: null,
       deployedCommitSha: null,
       lastDeployStatus: null,
@@ -189,6 +193,16 @@ describe('create', () => {
       // The scaffold authenticates its HTTPS push with the same credential.
       token: 'gh-token',
     });
+  });
+
+  it('records and scaffolds the Project ingress URL from the configured domain', async () => {
+    const { module } = harness({ ingressDomain: 'Example.com' });
+
+    const result = await module.create(INPUT);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.ingressUrl).toBe('https://todo-app.example.com');
   });
 
   it('resolves the scaffold token per create rather than snapshotting it', async () => {

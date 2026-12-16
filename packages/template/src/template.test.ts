@@ -66,6 +66,17 @@ describe('template values', () => {
     });
   });
 
+  it('derives the ingress hostname and URL from the project name and domain', () => {
+    expect(templateValues(PROJECT)).toMatchObject({
+      ingressHostname: 'todo-app.otohgunga.nl',
+      ingressUrl: 'https://todo-app.otohgunga.nl',
+    });
+    expect(templateValues({ ...PROJECT, ingressDomain: 'Example.com' })).toMatchObject({
+      ingressHostname: 'todo-app.example.com',
+      ingressUrl: 'https://todo-app.example.com',
+    });
+  });
+
   it('falls back to the project name for a remote it cannot parse', () => {
     expect(repoCoordinates('file:///tmp/todo-app', 'todo-app')).toEqual({
       owner: 'your-org',

@@ -27,6 +27,8 @@ export interface Project {
   repoFullName: string;
   /** Kubernetes namespace hosting the Project, `yaaabk-<short-uuid>`. */
   namespace: string;
+  /** Public HTTPS URL the Project's HTTPRoute serves, e.g. `https://todo-app.otohgunga.nl`. */
+  ingressUrl: string;
   /**
    * The model the Developer last started a Grill-Me Session with, in
    * `provider/model` form. `null` until the first session.

@@ -208,6 +208,20 @@
                     {project.namespace}
                   </dd>
                 </div>
+                <div class="col-span-2 min-w-0">
+                  <dt class="text-muted-foreground">Ingress URL</dt>
+                  <dd class="min-w-0 break-all font-medium text-foreground">
+                    <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external application URL, not an app route -->
+                    <a
+                      href={project.ingressUrl}
+                      target="_blank"
+                      rel="external noreferrer"
+                      class="text-link hover:underline"
+                    >
+                      {project.ingressUrl}
+                    </a>
+                  </dd>
+                </div>
               </dl>
             </CardContent>
 

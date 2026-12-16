@@ -13,6 +13,7 @@ import {
   AGENT_OPENCODE_CONFIG_PATH,
   DEFAULT_ACTIVE_DEADLINE_SECONDS,
   DEFAULT_AGENT_MODEL,
+  GITHUB_TOKEN_VALIDITY_MARGIN_MS,
   REVIEW_ACTIVE_DEADLINE_SECONDS,
 } from './config';
 import { silentLogger } from './errors';
@@ -32,6 +33,7 @@ function project(overrides: Partial<Project> = {}): Project {
     repoUrl: 'https://github.com/acme/todo-app',
     repoFullName: 'acme/todo-app',
     namespace: NS,
+    ingressUrl: 'https://todo-app.otohgunga.nl',
     lastModel: null,
     agentModel: null,
     deployedCommitSha: null,
@@ -53,6 +55,8 @@ interface Harness {
   github: FakeGitHubIssues;
   /** Every token scope the manager asked for, in order. */
   scopes: string[];
+  /** Minimum validity requested with each token scope, in order. */
+  tokenValidities: Array<number | undefined>;
 }
 
 async function harness(
@@ -88,12 +92,14 @@ async function harness(
   let runSequence = 0;
   let tokenSequence = 0;
   const scopes: string[] = [];
+  const tokenValidities: Array<number | undefined> = [];
   const configuredToken = options.githubToken;
   const githubToken: AgentGithubTokenResolver | string | undefined =
     typeof configuredToken === 'function'
-      ? async (scope) => {
+      ? async (scope, request) => {
           scopes.push(scope);
-          return configuredToken(scope);
+          tokenValidities.push(request?.minValidityMs);
+          return configuredToken(scope, request);
         }
       : configuredToken;
   const managerOptions: AgentManagerOptions = {
@@ -123,7 +129,16 @@ async function harness(
   const k8s = managerOptions.k8s as MockK8sClient;
   const manager = createAgentManager(managerOptions);
 
-  return { manager, options: managerOptions, issues, k8s, projects: projectStore, github, scopes };
+  return {
+    manager,
+    options: managerOptions,
+    issues,
+    k8s,
+    projects: projectStore,
+    github,
+    scopes,
+    tokenValidities,
+  };
 }
 
 /** Creates an Issue and gives it a GitHub number, as an approved sync would. */
@@ -544,6 +559,31 @@ describe('spawn', () => {
     expect(container.envFrom).toEqual([{ secretRef: { name: 'agent-github-issue-1-1' } }]);
   });
 
+  it('asks for a GitHub token valid through the Job deadline plus a safety margin', async () => {
+    const { manager, issues, tokenValidities } = await harness({
+      githubToken: async () => 'ghs_scoped',
+      maxPerProject: 5,
+    });
+    const issue = await readyIssue(issues, { githubNumber: 42 });
+
+    await manager.spawn('project-1', issue.id);
+    await manager.spawn('project-1', issue.id, {
+      kind: 'review',
+      pullNumber: 7,
+      branch: 'agent/issue-42',
+    });
+    await manager.spawn('project-1', issue.id, {
+      kind: 'deploy',
+      commitSha: 'sha-1',
+    });
+
+    expect(tokenValidities).toEqual([
+      DEFAULT_ACTIVE_DEADLINE_SECONDS * 1000 + GITHUB_TOKEN_VALIDITY_MARGIN_MS,
+      REVIEW_ACTIVE_DEADLINE_SECONDS * 1000 + GITHUB_TOKEN_VALIDITY_MARGIN_MS,
+      DEFAULT_ACTIVE_DEADLINE_SECONDS * 1000 + GITHUB_TOKEN_VALIDITY_MARGIN_MS,
+    ]);
+  });
+
   it("passes a fix attempt's branch to the Job", async () => {
     const { manager, issues, k8s } = await harness();
     const issue = await readyIssue(issues);
@@ -798,6 +838,50 @@ describe('reconcile', () => {
     });
     const stored = await issues.get('project-1', issue.id);
     expect(stored.ok && stored.value.status).toBe('in_progress');
+  });
+
+  it('cleans up the Job, Pod, working PVC and credential Secrets once a run finishes', async () => {
+    const podName = 'agent-issue-1-attempt-1-abcde';
+    const h = await harness({
+      githubToken: 'ghs_token',
+      seed: [
+        {
+          apiVersion: 'v1',
+          kind: 'Pod',
+          metadata: {
+            name: podName,
+            namespace: NS,
+            labels: { 'job-name': 'agent-issue-1-attempt-1' },
+          },
+          status: { phase: 'Succeeded' },
+        },
+      ],
+      logs: { [`${NS}/${podName}`]: 'finished\n' },
+    });
+    const issue = await readyIssue(h.issues);
+    const spawned = await h.manager.spawn('project-1', issue.id, {
+      openrouterApiKey: 'sk-or-key',
+    });
+    if (!spawned.ok) throw new Error('spawn failed');
+    expect((await h.k8s.jobs.get(NS, spawned.value.jobName!)).ok).toBe(true);
+    expect((await h.k8s.pvcs.get(NS, spawned.value.pvcName!)).ok).toBe(true);
+    expect((await h.k8s.pods.get(NS, podName)).ok).toBe(true);
+
+    await finishJob(h.k8s, NS, spawned.value.jobName!, 'succeeded');
+    await h.manager.reconcile();
+
+    expect((await h.k8s.jobs.get(NS, spawned.value.jobName!)).ok).toBe(false);
+    expect((await h.k8s.pods.get(NS, podName)).ok).toBe(false);
+    expect((await h.k8s.pvcs.get(NS, spawned.value.pvcName!)).ok).toBe(false);
+    expect((await h.k8s.secrets.get(NS, 'agent-github-issue-1-1')).ok).toBe(false);
+    expect((await h.k8s.secrets.get(NS, 'agent-openrouter-issue-1-1')).ok).toBe(false);
+    // The run row keeps its history and identifiers for the UI.
+    const runs = await h.manager.runs('project-1', issue.id);
+    expect(runs.ok && runs.value[0]).toMatchObject({
+      status: 'success',
+      jobName: 'agent-issue-1-attempt-1',
+      pvcName: 'agent-work-issue-1-1',
+    });
   });
 
   it('does not retry an attempt for an Issue whose pull request already merged', async () => {

@@ -126,6 +126,54 @@ describe('createInstallationTokenProvider', () => {
     expect(requests[1]!.url).toBe('https://api.github.com/app/installations/67890/access_tokens');
   });
 
+  it('mints a fresh token when the cached one cannot satisfy the requested validity', async () => {
+    const responses: Array<{ status: number; body: unknown }> = [
+      { status: 201, body: { token: 'ghs_first', expires_at: '2026-01-01T01:00:00Z' } },
+      { status: 201, body: { token: 'ghs_second', expires_at: '2026-01-01T02:00:00Z' } },
+    ];
+    const { fetch, requests } = recordingFetch(responses);
+    let moment = new Date('2026-01-01T00:00:00Z');
+    const provider = createInstallationTokenProvider({
+      appId: '12345',
+      privateKey: APP_PRIVATE_KEY,
+      installationId: '67890',
+      fetch,
+      now: () => moment,
+    });
+
+    const first = await provider.token({ contents: 'write' });
+    moment = new Date('2026-01-01T00:30:00Z');
+    const second = await provider.token({ contents: 'write' }, { minValidityMs: 35 * 60 * 1000 });
+
+    expect(second).not.toBe(first);
+    expect(second).toBe('ghs_second');
+    expect(requests).toHaveLength(2);
+  });
+
+  it('reuses a token that still satisfies the requested minimum validity', async () => {
+    const { fetch, requests } = recordingFetch([
+      {
+        status: 201,
+        body: { token: 'ghs_first', expires_at: '2026-01-01T01:00:00Z' },
+      },
+    ]);
+    let moment = new Date('2026-01-01T00:00:00Z');
+    const provider = createInstallationTokenProvider({
+      appId: '12345',
+      privateKey: APP_PRIVATE_KEY,
+      installationId: '67890',
+      fetch,
+      now: () => moment,
+    });
+
+    const first = await provider.token({ contents: 'write' });
+    moment = new Date('2026-01-01T00:20:00Z');
+    const second = await provider.token({ contents: 'write' }, { minValidityMs: 35 * 60 * 1000 });
+
+    expect(second).toBe(first);
+    expect(requests).toHaveLength(1);
+  });
+
   it('sends the requested permissions when a scope is given', async () => {
     const { fetch, requests } = recordingFetch([
       {

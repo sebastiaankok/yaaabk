@@ -2,7 +2,12 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
-import { createAgentManager, createSqliteAgentStore, type AgentTokenScope } from '@yaaabk/agents';
+import {
+  createAgentManager,
+  createSqliteAgentStore,
+  type AgentGithubTokenRequest,
+  type AgentTokenScope,
+} from '@yaaabk/agents';
 import {
   createAuthModule,
   createBcryptHasher,
@@ -128,8 +133,10 @@ function mintInstallationToken({
   privateKey,
   installationId,
   permissions,
+  minValidityMs,
 }: InstallationTokenProviderOptions & {
   permissions?: InstallationTokenPermissions;
+  minValidityMs?: number;
 }): Promise<string> {
   const key = `${appId}:${installationId}`;
   if (installationTokens === undefined || installationTokenKey !== key) {
@@ -140,7 +147,10 @@ function mintInstallationToken({
     });
     installationTokenKey = key;
   }
-  return installationTokens.token(permissions);
+  return installationTokens.token(
+    permissions,
+    minValidityMs === undefined ? undefined : { minValidityMs },
+  );
 }
 
 /**
@@ -421,10 +431,14 @@ const AGENT_TOKEN_PERMISSIONS: Record<AgentTokenScope, InstallationTokenPermissi
 };
 
 /** The GitHub token an agent Job clones and pushes with, scoped to its kind. */
-const resolveGithubTokenForAgents = async (scope: AgentTokenScope): Promise<string | undefined> => {
+const resolveGithubTokenForAgents = async (
+  scope: AgentTokenScope,
+  request: AgentGithubTokenRequest = {},
+): Promise<string | undefined> => {
   try {
     const resolved = await resolveGithubToken(settings, {
       permissions: AGENT_TOKEN_PERMISSIONS[scope],
+      ...(request.minValidityMs === undefined ? {} : { minValidityMs: request.minValidityMs }),
     });
     return resolved.ok ? resolved.token : undefined;
   } catch {

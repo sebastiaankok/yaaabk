@@ -65,6 +65,10 @@ spec:
             # default. Change this to match the cluster's StorageClass.
             - name: YAAABK_AGENT_STORAGE_CLASS
               value: local-path
+            # Project HTTPRoutes attach under <name>.<domain>, and each
+            # Project's ingress URL is recorded from the same value.
+            - name: YAAABK_INGRESS_DOMAIN
+              value: otohgunga.nl
             # Grill-Me Sessions run as per-session Pods in the Project Namespace,
             # using the same pinned OpenCode runtime as Agent Jobs. The backend
             # proxy reaches them through the cluster network; the reporting MCP

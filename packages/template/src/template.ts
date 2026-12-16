@@ -1,7 +1,12 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { projectNamespace } from '@yaaabk/shared';
+import {
+  DEFAULT_INGRESS_DOMAIN,
+  projectIngressHostname,
+  projectIngressUrl,
+  projectNamespace,
+} from '@yaaabk/shared';
 import {
   DEFAULT_AUTHOR,
   DEFAULT_PORT,
@@ -86,6 +91,7 @@ export function repoCoordinates(repoUrl: string, fallbackName: string): RepoCoor
 /** The values every template file can interpolate. */
 export function templateValues(project: TemplateProject): TemplateValues {
   const repo = repoCoordinates(project.repoUrl, project.name);
+  const ingressDomain = project.ingressDomain ?? DEFAULT_INGRESS_DOMAIN;
   return {
     projectId: project.id,
     projectName: project.name,
@@ -95,6 +101,8 @@ export function templateValues(project: TemplateProject): TemplateValues {
     repoName: repo.name,
     imageRepository: `ghcr.io/${repo.owner}/${repo.name}`,
     repoWebUrl: `https://github.com/${repo.owner}/${repo.name}`,
+    ingressHostname: projectIngressHostname(project.name, ingressDomain),
+    ingressUrl: projectIngressUrl(project.name, ingressDomain),
     baseImage: defaultBaseImage(),
     port: String(project.port ?? DEFAULT_PORT),
   };

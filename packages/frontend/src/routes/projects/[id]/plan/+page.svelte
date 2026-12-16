@@ -360,6 +360,20 @@
       <dt class="font-medium">Namespace</dt>
       <dd><code class="font-mono break-all">{project.namespace}</code></dd>
     </div>
+    <div class="flex min-w-0 gap-1">
+      <dt class="font-medium">Ingress URL</dt>
+      <dd class="min-w-0 break-all">
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external application URL, not an app route -->
+        <a
+          href={project.ingressUrl}
+          target="_blank"
+          rel="external noreferrer"
+          class="text-link hover:underline"
+        >
+          {project.ingressUrl}
+        </a>
+      </dd>
+    </div>
     <div class="flex gap-1">
       <dt class="font-medium">Deployed</dt>
       <dd>

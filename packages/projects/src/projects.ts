@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import type { K8sClient } from '@yaaabk/k8s';
-import { isProjectMode, projectNamespace } from '@yaaabk/shared';
+import {
+  isProjectMode,
+  normalizeIngressDomain,
+  projectIngressUrl,
+  projectNamespace,
+} from '@yaaabk/shared';
 import { isValidProjectName, type TemplateModule } from '@yaaabk/template';
 import {
   DEFAULT_BRANCH,
@@ -12,6 +17,7 @@ import {
   PROJECT_DEPLOY_SERVICE_ACCOUNT,
   PROJECT_NAME_LABEL,
   PROJECT_PSA_LABELS,
+  defaultIngressDomain,
 } from './config';
 import { consoleLogger, projectError, toProjectError, type ProjectsLogger } from './errors';
 import { DuplicateProjectNameError } from './in-memory-project-store';
@@ -43,6 +49,11 @@ export interface ProjectsModuleOptions {
   githubToken?: string | (() => Promise<string | undefined>);
   /** Branch the scaffold pushes and the deploy Job deploys from. Defaults to `main`. */
   branch?: string;
+  /**
+   * Domain each Project's HTTPRoute attaches under and its ingress URL uses.
+   * Defaults to `YAAABK_INGRESS_DOMAIN`, then `otohgunga.nl`.
+   */
+  ingressDomain?: string;
   /** Injectable clock. Defaults to `Date`. */
   clock?: () => Date;
   /** Injectable id generator. Defaults to `crypto.randomUUID`. */
@@ -170,6 +181,8 @@ export function createProjectsModule(options: ProjectsModuleOptions): ProjectsMo
 
       const id = newId();
       const namespace = projectNamespace(id);
+      const ingressDomain = normalizeIngressDomain(options.ingressDomain ?? defaultIngressDomain());
+      const ingressUrl = projectIngressUrl(name, ingressDomain);
       const description = input.description.trim();
       const undo: Array<() => Promise<void>> = [];
       let workingDirectory: string | undefined;
@@ -194,6 +207,7 @@ export function createProjectsModule(options: ProjectsModuleOptions): ProjectsMo
             id,
             name,
             repoUrl: repository.cloneUrl,
+            ingressDomain,
             branch,
             // The scaffold pushes over the same HTTPS remote GitHub returned;
             // authenticate it with the configured credential (empty for SSH
@@ -264,6 +278,7 @@ export function createProjectsModule(options: ProjectsModuleOptions): ProjectsMo
           repoUrl: repository.url,
           repoFullName: repository.fullName,
           namespace,
+          ingressUrl,
           lastModel: null,
           agentModel: null,
           deployedCommitSha: null,

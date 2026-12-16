@@ -1,6 +1,7 @@
 import type {
   InstallationTokenPermissions,
   InstallationTokenProviderOptions,
+  InstallationTokenRequest,
 } from '@yaaabk/github';
 import type { DecryptedSettings } from '@yaaabk/settings';
 
@@ -26,9 +27,10 @@ export interface GitHubTokenResolverOptions {
    * the installation's full grant.
    */
   mintInstallationToken(
-    options: InstallationTokenProviderOptions & {
-      permissions?: InstallationTokenPermissions;
-    },
+    options: InstallationTokenProviderOptions &
+      InstallationTokenRequest & {
+        permissions?: InstallationTokenPermissions;
+      },
   ): Promise<string>;
   /** Environment fallback for the token; defaults to `process.env`. */
   env?: NodeJS.ProcessEnv;
@@ -37,6 +39,8 @@ export interface GitHubTokenResolverOptions {
 /** The token resolution options a caller may add. */
 export interface GitHubTokenRequest {
   permissions?: InstallationTokenPermissions;
+  /** Minimum remaining validity the minted token must have. */
+  minValidityMs?: number;
 }
 
 /** The resolver: credentials in, token or reason out. */
@@ -91,6 +95,9 @@ export function createGitHubTokenResolver({
             privateKey,
             installationId,
             ...(request.permissions === undefined ? {} : { permissions: request.permissions }),
+            ...(request.minValidityMs === undefined
+              ? {}
+              : { minValidityMs: request.minValidityMs }),
           }),
         };
       } catch (cause) {

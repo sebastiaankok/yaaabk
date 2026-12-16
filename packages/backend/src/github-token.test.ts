@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   InstallationTokenPermissions,
   InstallationTokenProviderOptions,
+  InstallationTokenRequest,
 } from '@yaaabk/github';
 import {
   createGitHubTokenResolver,
@@ -9,9 +10,10 @@ import {
   type GitHubCredentials,
 } from './github-token';
 
-type MintOptions = InstallationTokenProviderOptions & {
-  permissions?: InstallationTokenPermissions;
-};
+type MintOptions = InstallationTokenProviderOptions &
+  InstallationTokenRequest & {
+    permissions?: InstallationTokenPermissions;
+  };
 
 /** An App whose minting never happens; tests assert on the calls. */
 function resolver(mint: (options: MintOptions) => Promise<string>, env: NodeJS.ProcessEnv = {}) {
@@ -24,6 +26,7 @@ function resolver(mint: (options: MintOptions) => Promise<string>, env: NodeJS.P
         privateKey: options.privateKey,
         installationId: options.installationId,
         ...(options.permissions === undefined ? {} : { permissions: options.permissions }),
+        ...(options.minValidityMs === undefined ? {} : { minValidityMs: options.minValidityMs }),
       });
       return mint(options);
     },
@@ -61,6 +64,26 @@ describe('createGitHubTokenResolver', () => {
         privateKey: 'key',
         installationId: '67890',
         permissions: { contents: 'read', pull_requests: 'write' },
+      },
+    ]);
+  });
+
+  it('forwards the minimum token validity when minting a token for a Job', async () => {
+    const { resolve, minted } = resolver(async () => 'ghs_long_lived');
+
+    const resolved = await resolve(APP, {
+      permissions: { contents: 'write' },
+      minValidityMs: 35 * 60 * 1000,
+    });
+
+    expect(resolved).toEqual({ ok: true, token: 'ghs_long_lived' });
+    expect(minted).toEqual([
+      {
+        appId: '12345',
+        privateKey: 'key',
+        installationId: '67890',
+        permissions: { contents: 'write' },
+        minValidityMs: 35 * 60 * 1000,
       },
     ]);
   });

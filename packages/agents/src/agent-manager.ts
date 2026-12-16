@@ -6,7 +6,7 @@ import {
   type IssueGraphNode,
   type IssuesModule,
 } from '@yaaabk/issues';
-import type { K8sClient, JobSpec, PodInfo } from '@yaaabk/k8s';
+import type { K8sClient, K8sResult, JobSpec, PodInfo } from '@yaaabk/k8s';
 import {
   DEPLOY_SOURCE_PATH,
   PROJECT_AGENT_SERVICE_ACCOUNT,
@@ -25,6 +25,7 @@ import {
   DEFAULT_MAX_CONCURRENT_PER_PROJECT,
   DEFAULT_PVC_STORAGE,
   DEPLOY_FAILED_LABEL,
+  GITHUB_TOKEN_VALIDITY_MARGIN_MS,
   OPENROUTER_SECRET_KEY,
   REVIEW_ACTIVE_DEADLINE_SECONDS,
   WORKSPACE_MOUNT_PATH,
@@ -35,20 +36,21 @@ import {
   pvcName,
 } from './config';
 import { agentsError, consoleLogger, toAgentsError, type AgentsLogger } from './errors';
-import type {
-  AgentGithubTokenResolver,
-  AgentLogOptions,
-  AgentManager,
-  AgentReport,
-  AgentRun,
-  AgentRunKind,
-  AgentStore,
-  AgentsResult,
-  AutoDispatchSummary,
-  Capacity,
-  ReconcileSummary,
-  SpawnOptions,
-  StoredAgentRun,
+import {
+  isActiveRun,
+  type AgentGithubTokenResolver,
+  type AgentLogOptions,
+  type AgentManager,
+  type AgentReport,
+  type AgentRun,
+  type AgentRunKind,
+  type AgentStore,
+  type AgentsResult,
+  type AutoDispatchSummary,
+  type Capacity,
+  type ReconcileSummary,
+  type SpawnOptions,
+  type StoredAgentRun,
 } from './types';
 
 export interface AgentManagerOptions {
@@ -248,6 +250,8 @@ export function createAgentManager(options: AgentManagerOptions): AgentManager {
    */
   const autoDispatchInFlight = new Set<string>();
   const autoDispatchRetryAt = new Map<string, number>();
+  /** Terminal runs whose Kubernetes resources have already been removed. */
+  const cleanedRuns = new Set<string>();
 
   /**
    * Runs an operation, mapping failures to typed errors and logging every
@@ -279,11 +283,21 @@ export function createAgentManager(options: AgentManagerOptions): AgentManager {
     };
   }
 
+  /** Wall-clock deadline for a run kind, in seconds. */
+  function activeDeadlineFor(kind: AgentRunKind): number {
+    return kind === 'review'
+      ? Math.min(activeDeadlineSeconds, REVIEW_ACTIVE_DEADLINE_SECONDS)
+      : activeDeadlineSeconds;
+  }
+
   /** The run's GitHub token, scoped to what its kind needs. */
   async function githubTokenFor(kind: AgentRunKind): Promise<string | undefined> {
     const configured = options.githubToken;
     if (configured === undefined) return undefined;
-    const token = typeof configured === 'function' ? await configured(kind) : configured;
+    const request = {
+      minValidityMs: activeDeadlineFor(kind) * 1000 + GITHUB_TOKEN_VALIDITY_MARGIN_MS,
+    };
+    const token = typeof configured === 'function' ? await configured(kind, request) : configured;
     return token === '' ? undefined : token;
   }
 
@@ -319,6 +333,118 @@ export function createAgentManager(options: AgentManagerOptions): AgentManager {
       if (output.trim() !== '') parts.push(output.trimEnd());
     }
     return parts.length === 0 ? undefined : parts.join('\n\n');
+  }
+
+  /** Deletes one Kubernetes resource, treating not-found as already clean. */
+  async function deleteResource(
+    run: StoredAgentRun,
+    operation: string,
+    remove: () => Promise<K8sResult<void>>,
+  ): Promise<boolean> {
+    try {
+      const result = await remove();
+      if (result.ok || result.error.kind === 'not-found') return true;
+      logger.error('agents cleanup failed', {
+        runId: run.id,
+        operation,
+        kind: result.error.kind,
+        message: result.error.message,
+      });
+      return false;
+    } catch (error) {
+      logger.error('agents cleanup failed', {
+        runId: run.id,
+        operation,
+        error: String(error),
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Removes the Job Pod, Job, working PVC and credential Secrets a finished
+   * run left behind. Logs are already stored on the run (or captured from the
+   * Pod before this runs), so nothing needs the Pod afterwards. Best effort:
+   * a transient failure is retried on the next reconcile pass.
+   */
+  async function cleanupRunResources(project: Project, run: StoredAgentRun): Promise<boolean> {
+    const namespace = project.namespace;
+    let complete = true;
+
+    if (run.jobName !== null) {
+      const pods = await k8s.pods.list(namespace, { [JOB_POD_LABEL]: run.jobName });
+      if (pods.ok) {
+        for (const pod of pods.value) {
+          if (
+            !(await deleteResource(run, 'pods.delete', () => k8s.pods.delete(namespace, pod.name)))
+          ) {
+            complete = false;
+          }
+        }
+      } else if (pods.error.kind !== 'not-found') {
+        logger.error('agents cleanup failed', {
+          runId: run.id,
+          operation: 'pods.list',
+          kind: pods.error.kind,
+          message: pods.error.message,
+        });
+        complete = false;
+      }
+      if (
+        !(await deleteResource(run, 'jobs.delete', () => k8s.jobs.delete(namespace, run.jobName!)))
+      ) {
+        complete = false;
+      }
+    }
+    if (run.pvcName !== null) {
+      if (
+        !(await deleteResource(run, 'pvcs.delete', () => k8s.pvcs.delete(namespace, run.pvcName!)))
+      ) {
+        complete = false;
+      }
+    }
+    if (run.openrouterSecretName !== null) {
+      if (
+        !(await deleteResource(run, 'secrets.delete', () =>
+          k8s.secrets.delete(namespace, run.openrouterSecretName!),
+        ))
+      ) {
+        complete = false;
+      }
+    }
+    if (run.jobName !== null) {
+      const githubSecret = githubTokenSecretName(run.issueId, run.attemptNumber, run.kind);
+      if (
+        !(await deleteResource(run, 'secrets.delete', () =>
+          k8s.secrets.delete(namespace, githubSecret),
+        ))
+      ) {
+        complete = false;
+      }
+    }
+    return complete;
+  }
+
+  /** Sweeps finished runs' Jobs, Pods, PVCs and Secrets once each. */
+  async function cleanupFinishedRuns(): Promise<void> {
+    for (const project of projects.list()) {
+      for (const run of store.listForProject(project.id)) {
+        if (isActiveRun(run.status) || cleanedRuns.has(run.id)) continue;
+        if (run.jobName === null && run.pvcName === null && run.openrouterSecretName === null) {
+          cleanedRuns.add(run.id);
+          continue;
+        }
+        if (await cleanupRunResources(project, run)) {
+          cleanedRuns.add(run.id);
+          logger.info('agents cleaned run resources', {
+            projectId: project.id,
+            runId: run.id,
+            jobName: run.jobName,
+            pvcName: run.pvcName,
+          });
+        }
+      }
+    }
   }
 
   /**
@@ -597,10 +723,7 @@ export function createAgentManager(options: AgentManagerOptions): AgentManager {
           : PROJECT_AGENT_SERVICE_ACCOUNT,
         volumes,
         volumeMounts: [{ name: WORKSPACE_VOLUME_NAME, mountPath: WORKSPACE_MOUNT_PATH }],
-        activeDeadlineSeconds:
-          run.kind === 'review'
-            ? Math.min(activeDeadlineSeconds, REVIEW_ACTIVE_DEADLINE_SECONDS)
-            : activeDeadlineSeconds,
+        activeDeadlineSeconds: activeDeadlineFor(run.kind),
         backoffLimit: 0,
         labels,
         resources: {
@@ -1019,6 +1142,8 @@ export function createAgentManager(options: AgentManagerOptions): AgentManager {
             await failRun(run, summary);
           }
         }
+
+        await cleanupFinishedRuns();
 
         for (const run of store.listActive()) {
           if (run.status !== 'queued') continue;

@@ -1,3 +1,10 @@
+import { normalizeIngressDomain } from '@yaaabk/shared';
+
+/** Domain Project HTTPRoutes attach under when `YAAABK_INGRESS_DOMAIN` is unset. */
+export function defaultIngressDomain(env: NodeJS.ProcessEnv = process.env): string {
+  return normalizeIngressDomain(env['YAAABK_INGRESS_DOMAIN'] ?? '');
+}
+
 /** ServiceAccount the Project's agent Jobs run as. */
 export const PROJECT_AGENT_SERVICE_ACCOUNT = 'yaaabk-agent';
 

@@ -8,6 +8,7 @@ const PROJECT = {
   repoUrl: 'https://github.com/acme/todo-app',
   repoFullName: 'acme/todo-app',
   namespace: 'yaaabk-a1b2c3d4',
+  ingressUrl: 'https://todo-app.otohgunga.nl',
   lastModel: null,
   agentModel: null,
   deployedCommitSha: null,
@@ -24,6 +25,7 @@ const SECOND_PROJECT = {
   description:
     'Notes with a very long description that must wrap inside its card instead of pushing the grid wider than a phone screen',
   namespace: 'yaaabk-e5f6a7b8',
+  ingressUrl: 'https://notes-app.otohgunga.nl',
 };
 
 const ACTIVE_WORK = {
@@ -95,13 +97,17 @@ test('lists every project as a card with its key metadata', async ({ page }) => 
 
   const card = page.getByTestId('project-card');
   await expect(card).toHaveCount(1);
-  await expect(card.getByRole('link', { name: 'todo-app' })).toHaveAttribute(
+  await expect(card.getByRole('link', { name: 'todo-app', exact: true })).toHaveAttribute(
     'href',
     '/projects/p1',
   );
   await expect(card.getByText('A todo list')).toBeVisible();
   await expect(card.getByText('Guided')).toBeVisible();
   await expect(card.getByText('yaaabk-a1b2c3d4')).toBeVisible();
+  await expect(card.getByRole('link', { name: 'https://todo-app.otohgunga.nl' })).toHaveAttribute(
+    'href',
+    'https://todo-app.otohgunga.nl',
+  );
   await expect(card.getByText('1 open · 2 closed')).toBeVisible();
   await expect(card.getByText('2026-02-01', { exact: false })).toBeVisible();
   await expect(card.getByText('Failed', { exact: false })).toBeVisible();
@@ -254,7 +260,7 @@ test('opens a project dashboard from the list', async ({ page }) => {
   await page.route('**/api/models', (route) => route.fulfill({ json: { models: [] } }));
 
   await gotoHydrated(page, '/');
-  await page.getByRole('link', { name: 'todo-app' }).click();
+  await page.getByRole('link', { name: 'todo-app', exact: true }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'todo-app' })).toBeVisible();
 });

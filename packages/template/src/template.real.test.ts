@@ -28,6 +28,8 @@ const TOKENS = [
   'repoName',
   'imageRepository',
   'repoWebUrl',
+  'ingressHostname',
+  'ingressUrl',
   'baseImage',
   'port',
 ];
@@ -159,6 +161,7 @@ describe('scaffold against the bundled svelte-bun template', () => {
     expect(httprouteManifest).toContain('name: todo-app');
     expect(httprouteManifest).toContain('namespace: yaaabk-a1b2c3d4');
     expect(httprouteManifest).toContain('name: internal');
+    expect(httprouteManifest).toContain('todo-app.otohgunga.nl');
 
     const deployment = await readFile(join(directory, 'deploy/deployment.yaml'), 'utf8');
     expect(deployment).toContain('containerPort: 3000');
