@@ -189,6 +189,11 @@ describe('deploy/rbac.yaml', () => {
       resources: ['deployments'],
       verbs: writeVerbs,
     });
+    expect(deploy!.rules.find((r) => r.resources.includes('replicasets'))).toMatchObject({
+      apiGroups: ['apps'],
+      resources: ['replicasets'],
+      verbs: ['get', 'list', 'watch'],
+    });
     expect(deploy!.rules.find((r) => r.resources.includes('httproutes'))).toMatchObject({
       apiGroups: ['gateway.networking.k8s.io'],
       resources: ['httproutes'],

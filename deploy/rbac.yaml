@@ -57,8 +57,9 @@ rules:
     verbs: [create]
 ---
 # `yaaabk-deploy`: full write on deployments, services, configmaps, secrets,
-# persistentvolumeclaims, and httproutes, plus read on pods/pods/log. Cannot
-# create or delete Namespaces.
+# persistentvolumeclaims, and httproutes, plus read on pods/pods/log and
+# replicasets (for rollout history, status, and undo). Cannot create or delete
+# Namespaces.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -70,6 +71,9 @@ rules:
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
   - apiGroups: [gateway.networking.k8s.io]
     resources: [httproutes]
     verbs: [get, list, watch, create, update, patch, delete]

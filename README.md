@@ -248,8 +248,8 @@ Creating a Project runs a fixed sequence, reported to the caller through the
    Pod Security Admission labels and `yaaabk.io/project-name`.
 4. **rbac** — create the `yaaabk-agent` (read-only plus `pods/exec`) and
    `yaaabk-deploy` (write on `deployments`, `services`, `configmaps`, `secrets`,
-   `persistentvolumeclaims`, `httproutes` and read on `pods`/`pods/log`)
-   ServiceAccounts, and bind each to
+   `persistentvolumeclaims`, `httproutes` and read on `pods`/`pods/log` and
+   `replicasets`) ServiceAccounts, and bind each to
    the fixed `yaaabk-project-agent`/`yaaabk-project-deploy` ClusterRoles with a
    RoleBinding inside the Project namespace.
 5. **persist** — record the Project.
