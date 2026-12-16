@@ -63,6 +63,7 @@ cp .env.example .env
 | `YAAABK_DEFAULT_MODEL` | `openrouter/anthropic/claude-sonnet-4.5` | Fallback model when no session choice, Project agent model or Issue override applies |
 | `YAAABK_AGENT_IMAGE` | `yaaabk/agent:0.1.0` | Container image the per-issue agent Jobs run |
 | `YAAABK_AGENT_STORAGE_CLASS` | _cluster default_ | StorageClass an agent's working PVC requests; required when the cluster has no default StorageClass |
+| `YAAABK_INGRESS_DOMAIN` | `otohgunga.nl` | Domain Project HTTPRoutes attach under; each Project is served at `https://<name>.<domain>` |
 | `YAAABK_SESSION_RUNTIME` | auto | `kubernetes` or `local`; auto-detected from `KUBERNETES_SERVICE_HOST`. Deployed instances use Pods in the Project Namespace. |
 | `YAAABK_SESSION_IMAGE` | `YAAABK_AGENT_IMAGE` | Shared OpenCode + ttyd image session Pods run |
 | `YAAABK_SESSION_API_URL` | `YAAABK_API_URL` | Backend base URL a session's reporting MCP server posts to |
@@ -259,8 +260,10 @@ recorded, so a failed creation never leaves a half-registered Project.
 
 The module depends on narrow ports, so it is unit-tested against an in-memory
 `ProjectStore`, an in-memory cluster (`createMockK8sClient`), a fake repository
-provider and the Template Module on a fake git backend. The SQLite store runs
-against `bun:sqlite` under `bun test`:
+provider and the Template Module on a fake git backend. Each Project records its
+public `ingressUrl` (`https://<name>.<YAAABK_INGRESS_DOMAIN>`) alongside its
+repository and namespace, and the scaffolded HTTPRoute uses the matching
+hostname. The SQLite store runs against `bun:sqlite` under `bun test`:
 
 ```sh
 bun run --filter '@yaaabk/projects' test:integration
@@ -457,7 +460,7 @@ over HTTP:
 | `GET /api/projects/:id/agent-runs` | A Project's attempts, newest first |
 | `POST /api/agent-runs/:runId/report` | An agent Job reports its result, authenticated by its per-run token |
 
-`spawn` creates the attempt's working PVC, optional per-attempt credential Secrets, and Job inside the **Project's Namespace** (`yaaabk-<short-uuid>`) mounted at `/work` with a 30-minute deadline, running as the Project's `yaaabk-agent` ServiceAccount with an auto-mounted, auto-rotating ServiceAccount token so the Agent can debug its Project's running workloads with `kubectl` (get/list/watch on pods, services, configmaps, events, deployments, httproutes; read `pods/log`; create `pods/exec`) without any long-lived cluster credential. The spawn flips the Issue to `in_progress`. At most **two** agents
+`spawn` creates the attempt's working PVC, optional per-attempt credential Secrets, and Job inside the **Project's Namespace** (`yaaabk-<short-uuid>`) mounted at `/work` with a 30-minute deadline, running as the Project's `yaaabk-agent` ServiceAccount with an auto-mounted, auto-rotating ServiceAccount token so the Agent can debug its Project's running workloads with `kubectl` (get/list/watch on pods, services, configmaps, events, deployments, httproutes; read `pods/log`; create `pods/exec`) without any long-lived cluster credential. Once a run finishes, the Agent Manager deletes its Job and Pod, working PVC, and per-attempt credential Secrets; the run's stored log remains in YAAABK. The spawn flips the Issue to `in_progress`. At most **two** agents
 run per Project and **ten** cluster-wide; an attempt that arrives over the limit
 is recorded `queued` and dispatched by the reconcile loop as slots free.
 

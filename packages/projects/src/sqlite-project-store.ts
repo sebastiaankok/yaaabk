@@ -1,4 +1,4 @@
-import type { ProjectMode } from '@yaaabk/shared';
+import { DEFAULT_INGRESS_DOMAIN, type ProjectMode } from '@yaaabk/shared';
 import { DuplicateProjectNameError } from './in-memory-project-store';
 import type { Project, ProjectStore } from './types';
 
@@ -28,6 +28,7 @@ interface ProjectRow {
   repo_url: string;
   repo_full_name: string;
   namespace: string;
+  ingress_url: string | null;
   last_model: string | null;
   agent_model: string | null;
   deployed_commit_sha: string | null;
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS projects (
   repo_url           TEXT NOT NULL,
   repo_full_name     TEXT NOT NULL,
   namespace          TEXT NOT NULL,
+  ingress_url        TEXT,
   last_model         TEXT,
   agent_model        TEXT,
   deployed_commit_sha TEXT,
@@ -67,6 +69,7 @@ function toProject(row: ProjectRow): Project {
     repoUrl: row.repo_url,
     repoFullName: row.repo_full_name,
     namespace: row.namespace,
+    ingressUrl: row.ingress_url ?? `https://${row.name}.${DEFAULT_INGRESS_DOMAIN}`,
     lastModel: row.last_model ?? null,
     agentModel: row.agent_model ?? null,
     deployedCommitSha: row.deployed_commit_sha ?? null,
@@ -102,6 +105,14 @@ export function createSqliteProjectStore(database: SqliteDatabase): ProjectStore
   if (!columns.some((col) => col.name === 'last_model')) {
     database.exec('ALTER TABLE projects ADD COLUMN last_model TEXT');
   }
+  if (!columns.some((col) => col.name === 'ingress_url')) {
+    database.exec('ALTER TABLE projects ADD COLUMN ingress_url TEXT');
+  }
+  // Projects created before ingress tracking used `<name>.otohgunga.nl` from
+  // the scaffold template, so backfill that URL for existing rows.
+  database
+    .prepare("UPDATE projects SET ingress_url = 'https://' || name || ? WHERE ingress_url IS NULL")
+    .run(`.${DEFAULT_INGRESS_DOMAIN}`);
   if (!columns.some((col) => col.name === 'agent_model')) {
     database.exec('ALTER TABLE projects ADD COLUMN agent_model TEXT');
   }
@@ -126,8 +137,8 @@ export function createSqliteProjectStore(database: SqliteDatabase): ProjectStore
         database
           .prepare(
             `INSERT INTO projects
-               (id, name, description, mode, repo_url, repo_full_name, namespace, last_model, agent_model, deployed_commit_sha, last_deploy_status, last_deploy_at, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               (id, name, description, mode, repo_url, repo_full_name, namespace, ingress_url, last_model, agent_model, deployed_commit_sha, last_deploy_status, last_deploy_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             project.id,
@@ -137,6 +148,7 @@ export function createSqliteProjectStore(database: SqliteDatabase): ProjectStore
             project.repoUrl,
             project.repoFullName,
             project.namespace,
+            project.ingressUrl,
             project.lastModel,
             project.agentModel,
             project.deployedCommitSha,
@@ -177,7 +189,7 @@ export function createSqliteProjectStore(database: SqliteDatabase): ProjectStore
         .prepare(
           `UPDATE projects
              SET name = ?, description = ?, mode = ?, repo_url = ?, repo_full_name = ?,
-                 namespace = ?, last_model = ?, agent_model = ?, deployed_commit_sha = ?, last_deploy_status = ?, last_deploy_at = ?,
+                 namespace = ?, ingress_url = ?, last_model = ?, agent_model = ?, deployed_commit_sha = ?, last_deploy_status = ?, last_deploy_at = ?,
                  created_at = ?, updated_at = ?
            WHERE id = ?`,
         )
@@ -188,6 +200,7 @@ export function createSqliteProjectStore(database: SqliteDatabase): ProjectStore
           project.repoUrl,
           project.repoFullName,
           project.namespace,
+          project.ingressUrl,
           project.lastModel,
           project.agentModel,
           project.deployedCommitSha,

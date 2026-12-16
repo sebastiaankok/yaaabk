@@ -406,6 +406,19 @@
             <dd class="font-mono break-all"><code>{project.namespace}</code></dd>
           </div>
           <div class="min-w-0">
+            <dt class="text-muted-foreground">Ingress URL</dt>
+            <dd class="min-w-0 break-words">
+              <a
+                href={project.ingressUrl}
+                target="_blank"
+                rel="external noreferrer"
+                class="text-link hover:underline"
+              >
+                {project.ingressUrl}
+              </a>
+            </dd>
+          </div>
+          <div class="min-w-0">
             <dt class="text-muted-foreground">Deployed commit</dt>
             <dd class="font-mono break-all">
               {#if project.deployedCommitSha}<code>{project.deployedCommitSha}</code>{:else}<span

@@ -25,6 +25,17 @@ export type InstallationTokenPermission = 'read' | 'write' | 'admin';
  */
 export type InstallationTokenPermissions = Record<string, InstallationTokenPermission>;
 
+/** Options for requesting a token with a guaranteed minimum validity. */
+export interface InstallationTokenRequest {
+  /**
+   * How long the returned token must remain valid, in milliseconds. Callers
+   * handing a token to a long-running Job pass its deadline plus a safety
+   * margin so the token cannot expire mid-run. Defaults to the five-minute
+   * refresh margin.
+   */
+  minValidityMs?: number;
+}
+
 /** An Installation Token Provider mints short-lived GitHub tokens. */
 export interface InstallationTokenProvider {
   /**
@@ -34,8 +45,14 @@ export interface InstallationTokenProvider {
    * a review Job cannot push and a deploy Job cannot review. Omitting it keeps
    * the installation's full grant.
    */
-  token(permissions?: InstallationTokenPermissions): Promise<string>;
+  token(
+    permissions?: InstallationTokenPermissions,
+    request?: InstallationTokenRequest,
+  ): Promise<string>;
 }
+
+/** Refresh this far before expiry for ordinary API calls. */
+const DEFAULT_MIN_VALIDITY_MS = 5 * 60 * 1000;
 
 /** A stable identity for a scope: same permissions in any order. */
 function permissionKey(permissions: InstallationTokenPermissions | undefined): string {
@@ -73,12 +90,14 @@ export function createInstallationTokenProvider(
   }
 
   return {
-    async token(permissions) {
+    async token(permissions, request) {
       const cacheKey = permissionKey(permissions);
       const existing = cached.get(cacheKey);
-      // Refresh five minutes before expiry so a call never races the token's
-      // death.
-      if (existing !== undefined && now().getTime() < existing.expiresAt - 5 * 60 * 1000) {
+      // Honour the caller's minimum validity as well as the default margin, so
+      // a token handed to a Job outlives the Job's deadline instead of merely
+      // the current API call.
+      const margin = Math.max(DEFAULT_MIN_VALIDITY_MS, request?.minValidityMs ?? 0);
+      if (existing !== undefined && now().getTime() < existing.expiresAt - margin) {
         return existing.token;
       }
       const jwt = await appToken();

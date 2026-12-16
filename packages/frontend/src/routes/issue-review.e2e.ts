@@ -9,6 +9,7 @@ const PROJECT = {
   repoUrl: 'https://github.com/acme/todo-app',
   repoFullName: 'acme/todo-app',
   namespace: 'yaaabk-a1b2c3d4',
+  ingressUrl: 'https://todo-app.otohgunga.nl',
   deployedCommitSha: null,
   lastDeployStatus: null,
   lastDeployAt: null,

@@ -137,8 +137,12 @@ rules:
     verbs: [create, get, list, watch, delete]
   # Reading a finished attempt's Pod log is how a run killed before it could
   # report (OOMKilled, evicted) still shows the Developer why it failed.
+  # `delete` removes a finished Job's Pod together with its Job and PVC.
   - apiGroups: ['']
-    resources: [pods, pods/log]
+    resources: [pods]
+    verbs: [get, list, delete]
+  - apiGroups: ['']
+    resources: [pods/log]
     verbs: [get, list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

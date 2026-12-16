@@ -8,6 +8,7 @@ const PROJECT = {
   repoUrl: 'https://github.com/acme/todo-app',
   repoFullName: 'acme/todo-app',
   namespace: 'yaaabk-a1b2c3d4',
+  ingressUrl: 'https://todo-app.otohgunga.nl',
   lastModel: null,
   agentModel: null,
   deployedCommitSha: 'abc1234',
@@ -81,6 +82,10 @@ test('shows the provisioned project with one primary action', async ({ page }) =
     'https://github.com/acme/todo-app',
   );
   await expect(status.getByText('yaaabk-a1b2c3d4')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'https://todo-app.otohgunga.nl' })).toHaveAttribute(
+    'href',
+    'https://todo-app.otohgunga.nl',
+  );
   await expect(page.getByText('Deployed commit')).toBeVisible();
   await expect(page.getByText('abc1234')).toBeVisible();
   await expect(status.getByText('Deploy succeeded')).toBeVisible();

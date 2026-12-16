@@ -176,12 +176,25 @@ export interface SpawnOptions {
   reviewFeedback?: string;
 }
 
+/** Requirements the Agent Manager places on a run's GitHub token. */
+export interface AgentGithubTokenRequest {
+  /**
+   * Minimum remaining validity in milliseconds. The Manager passes the Job's
+   * maximum lifetime plus a safety margin so the token cannot expire between
+   * clone and push.
+   */
+  minValidityMs?: number;
+}
+
 /**
  * Resolves the short-lived GitHub token a run's Job gets, scoped to what that
  * kind of run needs. Implement-issue runs push and open pull requests; review
  * runs only clone and post a review.
  */
-export type AgentGithubTokenResolver = (scope: AgentTokenScope) => Promise<string | undefined>;
+export type AgentGithubTokenResolver = (
+  scope: AgentTokenScope,
+  request?: AgentGithubTokenRequest,
+) => Promise<string | undefined>;
 
 /** A snapshot of what the scheduler currently sees. */
 export interface Capacity {

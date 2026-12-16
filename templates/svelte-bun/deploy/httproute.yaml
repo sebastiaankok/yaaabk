@@ -11,7 +11,7 @@ spec:
     - name: internal
       namespace: kube-system
   hostnames:
-    - {{projectName}}.otohgunga.nl
+    - {{ingressHostname}}
   rules:
     - matches:
         - path:

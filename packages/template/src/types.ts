@@ -32,6 +32,8 @@ export interface TemplateProject {
   name: string;
   /** Git URL the scaffolded repository is pushed to. */
   repoUrl: string;
+  /** Domain the Project's HTTPRoute attaches under. Defaults to `otohgunga.nl`. */
+  ingressDomain?: string;
   /** Port the scaffolded backend listens on. Defaults to 3000. */
   port?: number;
   /** Branch the scaffold is pushed to. Defaults to `main`. */
