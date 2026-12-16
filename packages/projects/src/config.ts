@@ -16,8 +16,8 @@ export const PROJECT_AGENT_CLUSTER_ROLE = 'yaaabk-project-agent';
 
 /**
  * ClusterRole bound as `yaaabk-deploy` in each Project Namespace: full write on
- * deployments, services, configmaps, secrets, and httproutes, plus read on
- * pods/pods/log. Cannot create or delete namespaces.
+ * deployments, services, configmaps, secrets, persistentvolumeclaims, and
+ * httproutes, plus read on pods/pods/log. Cannot create or delete namespaces.
  *
  * Defined in `deploy/rbac.yaml`; the backend only binds it so it never has to
  * hold (or mint) the permissions itself.
