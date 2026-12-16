@@ -176,7 +176,12 @@ describe('deploy/rbac.yaml', () => {
     const writeVerbs = ['get', 'list', 'watch', 'create', 'update', 'patch', 'delete'];
     expect(deploy!.rules.find((r) => r.resources.includes('services'))).toMatchObject({
       apiGroups: [''],
-      resources: expect.arrayContaining(['services', 'configmaps', 'secrets']),
+      resources: expect.arrayContaining([
+        'services',
+        'configmaps',
+        'secrets',
+        'persistentvolumeclaims',
+      ]),
       verbs: writeVerbs,
     });
     expect(deploy!.rules.find((r) => r.resources.includes('deployments'))).toMatchObject({
