@@ -33,6 +33,13 @@ export default tseslint.config(
     },
   },
   {
+    // Svelte 5 rune modules (`.svelte.ts`) mix Svelte syntax with TypeScript.
+    files: ['**/*.svelte.ts'],
+    languageOptions: {
+      parserOptions: { parser: tseslint.parser },
+    },
+  },
+  {
     // Vendored shadcn-svelte primitives are generic: link callers resolve their
     // own hrefs, so the primitive itself cannot know about SvelteKit routes.
     files: ['packages/frontend/src/lib/components/ui/**/*.svelte'],
