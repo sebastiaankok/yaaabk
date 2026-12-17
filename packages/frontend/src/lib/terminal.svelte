@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
+  import { themeState } from '#lib/theme-state.svelte.js';
   import {
     createTerminalClient,
     terminalStatusLabel,
@@ -20,10 +21,39 @@
   }
 
   const DOT_CLASS: Record<TerminalStatusTone, string> = {
-    emerald: 'bg-emerald-400',
-    amber: 'bg-amber-400',
-    neutral: 'bg-neutral-500',
+    emerald: 'bg-success',
+    amber: 'bg-warning',
+    neutral: 'bg-muted-foreground',
   };
+
+  /** xterm needs concrete colours, so read the active Catppuccin palette once per render. */
+  function readTerminalTheme() {
+    const styles = getComputedStyle(document.documentElement);
+    const token = (name: string) => styles.getPropertyValue(`--ctp-${name}`).trim();
+    return {
+      background: token('crust'),
+      foreground: token('text'),
+      cursor: token('rosewater'),
+      cursorAccent: token('crust'),
+      selectionBackground: token('surface2'),
+      black: token('surface1'),
+      red: token('red'),
+      green: token('green'),
+      yellow: token('yellow'),
+      blue: token('blue'),
+      magenta: token('mauve'),
+      cyan: token('teal'),
+      white: token('subtext1'),
+      brightBlack: token('surface2'),
+      brightRed: token('red'),
+      brightGreen: token('green'),
+      brightYellow: token('yellow'),
+      brightBlue: token('blue'),
+      brightMagenta: token('mauve'),
+      brightCyan: token('teal'),
+      brightWhite: token('text'),
+    };
+  }
 
   let { url, status = 'connecting', onStatus }: Props = $props();
   let container = $state<HTMLDivElement | null>(null);
@@ -37,6 +67,12 @@
   /** Focus the terminal after the overlay renders so the next keystroke reaches it. */
   $effect(() => {
     if (fullscreen) terminal?.focus();
+  });
+
+  /** Keep the terminal palette in step with a flavour change. */
+  $effect(() => {
+    void themeState.current;
+    if (terminal !== null) terminal.options.theme = readTerminalTheme();
   });
 
   /** A session that has ended has no terminal to fill the viewport, so collapse it. */
@@ -61,11 +97,7 @@
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
         fontSize: 13,
         scrollback: 5_000,
-        theme: {
-          background: '#0a0a0a',
-          foreground: '#e5e5e5',
-          cursor: '#e5e5e5',
-        },
+        theme: readTerminalTheme(),
       });
       const fit = new FitAddon();
       terminal.loadAddon(fit);
@@ -116,19 +148,21 @@
 </script>
 
 <div
-  class={fullscreen ? 'fixed inset-0 z-50 flex flex-col bg-neutral-950 p-2' : 'relative'}
+  class={fullscreen
+    ? 'fixed inset-0 z-50 flex flex-col bg-ctp-crust p-2 text-ctp-text'
+    : 'relative'}
   role={fullscreen ? 'region' : undefined}
   aria-label={fullscreen ? 'Fullscreen terminal' : undefined}
 >
   {#if fullscreen}
-    <div class="mb-2 flex items-center justify-end gap-2 text-neutral-200">
+    <div class="mb-2 flex items-center justify-end gap-2 text-ctp-text">
       <span class="h-2 w-2 rounded-full {statusDotClass}" role="status" aria-label={statusLabel}
       ></span>
       <button
         type="button"
         onclick={() => (fullscreen = false)}
         aria-label="Minimize terminal"
-        class="rounded-md border border-neutral-700 bg-neutral-900/80 p-1.5 text-neutral-200 hover:bg-neutral-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-400"
+        class="rounded-md border border-ctp-surface2 bg-ctp-mantle/80 p-1.5 text-ctp-text hover:bg-ctp-surface0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ctp-overlay2"
       >
         <Minimize2 size={16} aria-hidden="true" />
       </button>
@@ -138,15 +172,15 @@
       type="button"
       onclick={() => (fullscreen = true)}
       aria-label="Expand terminal"
-      class="absolute right-2 top-2 z-10 rounded-md border border-neutral-700 bg-neutral-900/80 p-1.5 text-neutral-200 hover:bg-neutral-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-400"
+      class="absolute right-2 top-2 z-10 rounded-md border border-ctp-surface2 bg-ctp-mantle/80 p-1.5 text-ctp-text hover:bg-ctp-surface0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ctp-overlay2"
     >
       <Maximize2 size={16} aria-hidden="true" />
     </button>
   {/if}
   <div
     class={fullscreen
-      ? 'min-h-0 flex-1 overflow-hidden rounded-md bg-neutral-950 p-2'
-      : 'h-96 overflow-hidden rounded-md bg-neutral-950 p-2'}
+      ? 'min-h-0 flex-1 overflow-hidden rounded-md bg-ctp-crust p-2'
+      : 'h-96 overflow-hidden rounded-md bg-ctp-crust p-2'}
     bind:this={container}
   ></div>
 </div>

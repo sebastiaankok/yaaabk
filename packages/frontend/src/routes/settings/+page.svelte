@@ -25,6 +25,8 @@
   import { Textarea } from '#lib/components/ui/textarea/index.js';
   import { affordabilityWarning, formatUsd } from '#lib/openrouter-balance.js';
   import { resolveShell } from '#lib/shell.js';
+  import { THEME_FLAVORS } from '#lib/theme.js';
+  import { themeState } from '#lib/theme-state.svelte.js';
   import {
     hasUnsavedChanges,
     saveBarStatus,
@@ -216,9 +218,9 @@
   />
 
   {#if loadFailure !== null}
-    <p class="text-sm text-red-600">{loadFailure}</p>
+    <p class="text-sm text-destructive">{loadFailure}</p>
   {:else if settings === null}
-    <p class="text-sm text-neutral-500">Loading…</p>
+    <p class="text-sm text-muted-foreground">Loading…</p>
   {:else}
     <p class="text-sm text-muted-foreground">
       Credentials are stored encrypted and never shown again — only a masked hint.
@@ -352,12 +354,12 @@
             data-testid="github-verify-result"
           >
             {#if githubVerification !== null}
-              <span class="text-green-700">
+              <span class="text-success">
                 Verified: {githubVerification.kind === 'app' ? 'GitHub App' : 'account'}
                 {githubVerification.account}
               </span>
             {:else if githubVerifyError !== null}
-              <span class="text-red-600">{githubVerifyError}</span>
+              <span class="text-destructive">{githubVerifyError}</span>
             {/if}
           </p>
         </div>
@@ -407,12 +409,12 @@
             data-testid="openrouter-verify-result"
           >
             {#if openrouterVerification !== null}
-              <span class="text-green-700">
+              <span class="text-success">
                 Verified: {openrouterVerification.keys}
                 {openrouterVerification.keys === 1 ? 'key' : 'keys'} managed
               </span>
             {:else if openrouterVerifyError !== null}
-              <span class="text-red-600">{openrouterVerifyError}</span>
+              <span class="text-destructive">{openrouterVerifyError}</span>
             {/if}
           </p>
         </div>
@@ -444,7 +446,7 @@
             onblur={validateBudget}
           />
           {#if budgetError !== null}
-            <p id="budget-error" class="text-sm text-red-600" data-testid="budget-error">
+            <p id="budget-error" class="text-sm text-destructive" data-testid="budget-error">
               {budgetError}
             </p>
           {/if}
@@ -470,7 +472,7 @@
             </p>
             {#if creditsWarning !== null}
               <p
-                class="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                class="rounded-md border border-warning/30 bg-warning-subtle p-3 text-sm text-warning"
                 data-testid="balance-warning"
               >
                 {creditsWarning}
@@ -481,6 +483,41 @@
       </CardContent>
     </Card>
 
+    <Card data-testid="appearance-card" aria-labelledby="appearance-heading">
+      <CardHeader>
+        <CardTitle><h2 id="appearance-heading">Appearance</h2></CardTitle>
+        <CardDescription>
+          Choose a Catppuccin flavour. It applies immediately and is remembered in this browser.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <fieldset class="flex flex-col gap-2">
+          <legend class="sr-only">Catppuccin flavour</legend>
+          <div class="grid gap-2 sm:grid-cols-2">
+            {#each THEME_FLAVORS as option (option.id)}
+              <label
+                class="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border-subtle p-3 transition-colors has-[:checked]:border-primary has-[:checked]:bg-secondary"
+                data-testid={`theme-option-${option.id}`}
+              >
+                <input
+                  type="radio"
+                  name="theme"
+                  value={option.id}
+                  class="accent-primary mt-1"
+                  checked={themeState.current === option.id}
+                  onchange={() => themeState.set(option.id)}
+                />
+                <span class="min-w-0">
+                  <span class="block text-sm font-medium">{option.label}</span>
+                  <span class="block text-xs text-muted-foreground">{option.description}</span>
+                </span>
+              </label>
+            {/each}
+          </div>
+        </fieldset>
+      </CardContent>
+    </Card>
+
     <div
       data-testid="save-bar"
       data-status={status}
@@ -488,14 +525,14 @@
     >
       <p class="min-w-0 text-sm" role="status" aria-live="polite" data-testid="save-status">
         <span
-          class:text-green-700={status === 'saved'}
-          class:text-red-600={status === 'failed'}
+          class:text-success={status === 'saved'}
+          class:text-destructive={status === 'failed'}
           class:text-muted-foreground={status === 'clean' || status === 'unsaved'}
         >
           {saveStatusLabel}
         </span>
         {#if status === 'failed' && saveError !== null}
-          <span class="text-red-600"> — {saveError}</span>
+          <span class="text-destructive"> — {saveError}</span>
         {/if}
       </p>
       <Button

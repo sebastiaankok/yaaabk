@@ -413,7 +413,7 @@ test('expands the live terminal to a fullscreen overlay', async ({ page }) => {
   await expect(overlay.getByRole('button', { name: 'Minimize terminal' })).toBeVisible();
   const statusDot = overlay.getByRole('status', { name: 'Live' });
   await expect(statusDot).toBeVisible();
-  await expect(statusDot).toHaveClass(/bg-emerald-400/);
+  await expect(statusDot).toHaveClass(/bg-success/);
 
   // The same xterm instance stays mounted, so no reconnect or replay happened.
   expect(await page.locator('.xterm').count()).toBe(1);

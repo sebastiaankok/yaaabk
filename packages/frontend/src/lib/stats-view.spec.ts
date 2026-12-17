@@ -272,6 +272,8 @@ describe('donutGradient', () => {
   });
 
   it('renders an empty ring when every segment is zero', () => {
-    expect(donutGradient([{ value: 0, color: '#111111' }])).toBe('conic-gradient(#e5e5e5 0% 100%)');
+    expect(donutGradient([{ value: 0, color: '#111111' }])).toBe(
+      'conic-gradient(var(--border-subtle) 0% 100%)',
+    );
   });
 });

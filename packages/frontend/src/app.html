@@ -4,6 +4,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="text-scale" content="scale" />
+    <script>
+      (() => {
+        const flavors = ['latte', 'frappe', 'macchiato', 'mocha'];
+        let flavor = 'latte';
+        try {
+          const stored = localStorage.getItem('yaaabk.theme');
+          if (stored && flavors.includes(stored)) flavor = stored;
+          else if (window.matchMedia('(prefers-color-scheme: dark)').matches) flavor = 'mocha';
+        } catch {
+          // Storage blocked: fall back to Latte.
+        }
+        const root = document.documentElement;
+        root.dataset.theme = flavor;
+        root.classList.toggle('dark', flavor !== 'latte');
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">
