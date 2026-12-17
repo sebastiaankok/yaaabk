@@ -388,10 +388,10 @@
   }
 
   const labelClass: Record<IssueLabel, string> = {
-    ready: 'bg-emerald-100 text-emerald-800',
-    'refinement-needed': 'bg-amber-100 text-amber-800',
-    blocked: 'bg-neutral-200 text-neutral-700',
-    'needs-human': 'bg-red-100 text-red-800',
+    ready: 'bg-success-subtle text-success',
+    'refinement-needed': 'bg-warning-subtle text-warning',
+    blocked: 'bg-muted text-muted-foreground',
+    'needs-human': 'bg-destructive-subtle text-destructive',
   };
 
   /**
@@ -772,19 +772,21 @@
   </p>
 
   {#if error !== null}
-    <p class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>
+    <p class="rounded-md bg-destructive-subtle px-3 py-2 text-sm text-destructive" role="alert">
+      {error}
+    </p>
   {/if}
 
   {#if acceptedNotice !== null}
     <div
-      class="flex flex-wrap items-center justify-between gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-md bg-success-subtle px-3 py-2 text-sm text-success"
       role="status"
     >
       <p>Plan v{acceptedNotice} accepted and synced to GitHub</p>
       <button
         type="button"
         onclick={() => (acceptedNotice = null)}
-        class="rounded-md px-2 py-0.5 text-xs font-medium hover:bg-emerald-100"
+        class="rounded-md px-2 py-0.5 text-xs font-medium hover:bg-success/20"
       >
         Dismiss
       </button>
@@ -1101,30 +1103,30 @@
       </span>
 
       {#if selected.githubNumber !== null}
-        <p class="text-xs text-neutral-500">GitHub #{selected.githubNumber}</p>
+        <p class="text-xs text-muted-foreground">GitHub #{selected.githubNumber}</p>
       {/if}
 
       <dl class="grid grid-cols-3 gap-3 text-sm">
         <div>
-          <dt class="text-neutral-500">Attempts</dt>
+          <dt class="text-muted-foreground">Attempts</dt>
           <dd>{selected.attemptCount} / {selected.maxAttempts}</dd>
         </div>
         <div>
-          <dt class="text-neutral-500">Budget</dt>
+          <dt class="text-muted-foreground">Budget</dt>
           <dd>{usd(selectedBudget?.budgetCents ?? selected.budgetCents)}</dd>
         </div>
         <div>
-          <dt class="text-neutral-500">Spent</dt>
+          <dt class="text-muted-foreground">Spent</dt>
           <dd>{usd(selectedBudget?.spentCents ?? spend.get(selected.id) ?? 0)}</dd>
         </div>
         <div>
-          <dt class="text-neutral-500">Left</dt>
+          <dt class="text-muted-foreground">Left</dt>
           <dd>{usd(selectedBudget?.remainingCents ?? selected.budgetCents)}</dd>
         </div>
       </dl>
 
       {#if selectedBudget?.exhausted}
-        <p class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">
+        <p class="rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning" role="status">
           This Issue’s budget is spent. Raise it to allow another attempt.
         </p>
       {/if}
@@ -1132,27 +1134,27 @@
       <section aria-label="Token usage" class="space-y-1">
         <h3 class="text-sm font-semibold">Tokens</h3>
         {#if selectedRuns.length === 0}
-          <p class="text-sm text-neutral-500">No agent runs yet.</p>
+          <p class="text-sm text-muted-foreground">No agent runs yet.</p>
         {:else}
           <p class="text-sm" data-testid="issue-tokens">Total: {tokenTotalLabel}</p>
           {#if tokenBreakdownLabel !== null}
-            <p class="text-xs text-neutral-500" data-testid="issue-token-breakdown">
+            <p class="text-xs text-muted-foreground" data-testid="issue-token-breakdown">
               {tokenBreakdownLabel}
             </p>
           {/if}
           {#if tokenSummary.partial}
-            <p class="text-xs text-neutral-500">Some model runs did not report token usage.</p>
+            <p class="text-xs text-muted-foreground">Some model runs did not report token usage.</p>
           {/if}
         {/if}
       </section>
 
       <div class="flex flex-col gap-1">
-        <label class="text-xs text-neutral-500" for="issue-agent-model">Agent model</label>
+        <label class="text-xs text-muted-foreground" for="issue-agent-model">Agent model</label>
         <select
           id="issue-agent-model"
           bind:value={modelChoice}
           onchange={() => void saveModel()}
-          class="rounded-md border border-neutral-300 px-2 py-1 text-sm text-neutral-900"
+          class="rounded-md border border-border px-2 py-1 text-sm text-foreground"
         >
           <option value="">Use project default ({effectiveDefault})</option>
           {#each catalogue?.models ?? [] as option (option.id)}
@@ -1162,63 +1164,63 @@
             <option value={modelChoice}>{modelChoice}</option>
           {/if}
         </select>
-        <p class="text-xs text-neutral-500">
+        <p class="text-xs text-muted-foreground">
           Runs use {selected.agentModel ?? effectiveDefault}.
         </p>
         {#if modelSaving}
-          <p class="text-xs text-neutral-500" role="status">Saving…</p>
+          <p class="text-xs text-muted-foreground" role="status">Saving…</p>
         {:else if modelStatus !== null}
-          <p class="text-xs text-emerald-700" role="status">{modelStatus}</p>
+          <p class="text-xs text-success" role="status">{modelStatus}</p>
         {/if}
         {#if modelError !== null}
-          <p class="text-xs text-red-700" role="alert">{modelError}</p>
+          <p class="text-xs text-destructive" role="alert">{modelError}</p>
         {/if}
         {#if catalogueError !== null}
-          <p class="text-xs text-amber-700">{catalogueError}</p>
+          <p class="text-xs text-warning">{catalogueError}</p>
         {/if}
       </div>
 
       {#if editing}
         <div class="flex flex-col gap-2">
-          <label class="flex flex-col gap-1 text-xs text-neutral-500">
+          <label class="flex flex-col gap-1 text-xs text-muted-foreground">
             Title
             <input
               aria-label="Issue title"
               bind:value={draftTitle}
-              class="rounded-md border border-neutral-300 px-2 py-1 text-sm text-neutral-900"
+              class="rounded-md border border-border px-2 py-1 text-sm text-foreground"
             />
           </label>
-          <label class="flex flex-col gap-1 text-xs text-neutral-500">
+          <label class="flex flex-col gap-1 text-xs text-muted-foreground">
             Summary
             <textarea
               aria-label="Issue summary"
               rows="2"
               maxlength={SUMMARY_MAX_LENGTH}
               bind:value={draftSummary}
-              class="w-full rounded-md border border-neutral-300 px-2 py-1 text-sm text-neutral-900"
+              class="w-full rounded-md border border-border px-2 py-1 text-sm text-foreground"
             ></textarea>
-            <span class="text-neutral-400">
+            <span class="text-muted-foreground">
               One or two plain sentences, at most {SUMMARY_MAX_LENGTH} characters.
             </span>
           </label>
-          <label class="flex flex-col gap-1 text-xs text-neutral-500">
+          <label class="flex flex-col gap-1 text-xs text-muted-foreground">
             Body
             <textarea
               aria-label="Issue body"
               rows="6"
               bind:value={draftBody}
-              class="w-full rounded-md border border-neutral-300 px-2 py-1 text-sm text-neutral-900"
+              class="w-full rounded-md border border-border px-2 py-1 text-sm text-foreground"
             ></textarea>
           </label>
-          <label class="flex flex-col gap-1 text-xs text-neutral-500">
+          <label class="flex flex-col gap-1 text-xs text-muted-foreground">
             Issue budget (USD)
             <input
               aria-label="Issue budget (USD)"
               inputmode="decimal"
               bind:value={draftBudget}
-              class="rounded-md border border-neutral-300 px-2 py-1 text-sm text-neutral-900"
+              class="rounded-md border border-border px-2 py-1 text-sm text-foreground"
             />
-            <span class="text-neutral-400">
+            <span class="text-muted-foreground">
               Between $0.01 and $5.00. Raising it lets the next attempt spend the difference.
             </span>
           </label>
@@ -1230,40 +1232,40 @@
       <section aria-label="Agent runs" class="space-y-2">
         <h3 class="text-sm font-semibold">Agent runs</h3>
         {#if selectedRuns.length === 0}
-          <p class="text-sm text-neutral-500">No agent runs yet.</p>
+          <p class="text-sm text-muted-foreground">No agent runs yet.</p>
         {:else}
           <ul class="flex flex-col gap-2">
             {#each selectedRuns as run (run.id)}
               <li
-                class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-neutral-200 p-3 text-sm"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle p-3 text-sm"
               >
                 <span class="font-medium">{runLabel(run)}</span>
-                <span class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
+                <span class="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                   {run.status}
                 </span>
                 {#if run.reviewVerdict != null}
                   <span
                     class="rounded-full px-2 py-0.5 text-xs {run.reviewVerdict === 'approve'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-amber-100 text-amber-800'}"
+                      ? 'bg-success-subtle text-success'
+                      : 'bg-warning-subtle text-warning'}"
                   >
                     {run.reviewVerdict === 'approve' ? 'approved' : 'changes requested'}
                   </span>
                 {/if}
-                <span class="text-xs text-neutral-500">
+                <span class="text-xs text-muted-foreground">
                   {(run.costCents / 100).toFixed(2)}
                 </span>
-                <span class="text-xs text-neutral-500" data-testid="run-tokens">
+                <span class="text-xs text-muted-foreground" data-testid="run-tokens">
                   Tokens: {compactTokens(runTokenTotal(run.tokens))}
                 </span>
                 {#if run.reviewBody != null && run.reviewBody.trim() !== ''}
                   <Markdown
                     markdown={run.reviewBody}
-                    class="mt-1 max-h-64 w-full overflow-auto rounded bg-neutral-50 p-2"
+                    class="mt-1 max-h-64 w-full overflow-auto rounded bg-muted/50 p-2"
                   />
                 {/if}
                 {#if run.model !== null && run.model !== undefined}
-                  <span class="w-full text-xs text-neutral-500">Model: {run.model}</span>
+                  <span class="w-full text-xs text-muted-foreground">Model: {run.model}</span>
                 {/if}
                 {#if run.prUrl !== null}
                   <!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -1274,20 +1276,20 @@
                 {/if}
                 {#if run.logs !== null && run.logs.trim() !== ''}
                   <details class="w-full">
-                    <summary class="cursor-pointer text-xs text-neutral-500">Logs</summary>
+                    <summary class="cursor-pointer text-xs text-muted-foreground">Logs</summary>
                     <pre
-                      class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-neutral-50 p-2 text-xs text-neutral-700">{run.logs}</pre>
+                      class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 text-xs text-foreground">{run.logs}</pre>
                   </details>
                 {/if}
                 {#if liveRunId === run.id}
                   <div class="w-full">
                     <div class="flex items-center justify-between gap-2">
-                      <p class="text-xs text-neutral-500">Live output</p>
+                      <p class="text-xs text-muted-foreground">Live output</p>
                       {#if !following}
                         <button
                           type="button"
                           onclick={jumpToLatest}
-                          class="rounded-md border border-neutral-300 px-2 py-0.5 text-xs hover:bg-neutral-100"
+                          class="rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
                         >
                           Jump to latest
                         </button>
@@ -1296,12 +1298,12 @@
                     <pre
                       bind:this={liveLogEl}
                       onscroll={handleLiveLogScroll}
-                      class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-neutral-900 p-2 text-xs text-neutral-100"
+                      class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-ctp-crust p-2 text-xs text-ctp-text"
                       data-testid="live-agent-log">{liveLog === ''
                         ? 'Waiting for output…'
                         : liveLog}</pre>
                     {#if liveError !== null}
-                      <p class="mt-1 text-xs text-red-700" role="alert">{liveError}</p>
+                      <p class="mt-1 text-xs text-destructive" role="alert">{liveError}</p>
                     {/if}
                   </div>
                 {/if}
@@ -1312,7 +1314,7 @@
       </section>
 
       {#if actionError !== null}
-        <p class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+        <p class="rounded-md bg-destructive-subtle px-3 py-2 text-sm text-destructive" role="alert">
           {actionError}
         </p>
       {/if}
@@ -1323,14 +1325,14 @@
             type="button"
             onclick={() => void saveEdit()}
             disabled={busy || draftTitle.trim() === '' || draftSummary.trim() === ''}
-            class="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+            class="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-50"
           >
             Save
           </button>
           <button
             type="button"
             onclick={() => (editing = false)}
-            class="rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:bg-neutral-100"
+            class="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted"
           >
             Cancel
           </button>
@@ -1339,14 +1341,14 @@
             type="button"
             onclick={() => void removeIssue()}
             disabled={busy}
-            class="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700 disabled:opacity-50"
+            class="rounded-md bg-destructive px-3 py-1.5 text-sm text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
           >
             Confirm delete
           </button>
           <button
             type="button"
             onclick={() => (confirmingDelete = false)}
-            class="rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:bg-neutral-100"
+            class="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted"
           >
             Cancel
           </button>
@@ -1355,21 +1357,21 @@
             type="button"
             onclick={() => void rerun(selected.id)}
             disabled={busy}
-            class="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+            class="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-50"
           >
             Re-run
           </button>
           <button
             type="button"
             onclick={() => startEdit(selected)}
-            class="rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:bg-neutral-100"
+            class="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted"
           >
             Edit
           </button>
           <button
             type="button"
             onclick={() => (confirmingDelete = true)}
-            class="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700 hover:bg-red-50"
+            class="rounded-md border border-destructive/40 px-3 py-1.5 text-sm text-destructive hover:bg-destructive-subtle"
           >
             Delete
           </button>

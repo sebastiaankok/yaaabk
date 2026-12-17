@@ -348,6 +348,47 @@ test.describe('phone layout', () => {
   });
 });
 
+test('applies each Catppuccin flavour immediately and remembers the choice across reloads', async ({
+  page,
+}) => {
+  await mockSession(page);
+  await mockSettings(page, CONFIGURED_SETTINGS);
+  mockCredits(page);
+
+  await gotoHydrated(page, '/settings');
+
+  const html = page.locator('html');
+  const appearance = page.getByTestId('appearance-card');
+  const bodyBackground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+  await expect(html).toHaveAttribute('data-theme', 'latte');
+  await expect(appearance.getByRole('radio', { name: /Latte/ })).toBeChecked();
+  expect(await bodyBackground()).toBe('rgb(239, 241, 245)');
+
+  await appearance.getByRole('radio', { name: /Mocha/ }).check();
+
+  await expect(html).toHaveAttribute('data-theme', 'mocha');
+  await expect(html).toHaveClass(/(?:^|\s)dark(?:\s|$)/);
+  expect(await bodyBackground()).toBe('rgb(30, 30, 46)');
+  expect(await page.evaluate(() => localStorage.getItem('yaaabk.theme'))).toBe('mocha');
+
+  const hydrated = page.waitForResponse((response) => response.url().includes('/api/auth/status'));
+  await page.reload();
+  await hydrated;
+
+  await expect(html).toHaveAttribute('data-theme', 'mocha');
+  await expect(
+    page.getByTestId('appearance-card').getByRole('radio', { name: /Mocha/ }),
+  ).toBeChecked();
+
+  await page
+    .getByTestId('appearance-card')
+    .getByRole('radio', { name: /Frappé/ })
+    .check();
+  await expect(html).toHaveAttribute('data-theme', 'frappe');
+  expect(await bodyBackground()).toBe('rgb(48, 52, 70)');
+});
+
 test('saves credentials without a budget, leaving the stored budget alone', async ({ page }) => {
   const puts = await mockSettings(page, { updatedAt: '2026-01-01T00:00:00.000Z' });
 

@@ -302,7 +302,7 @@ export interface DonutSegment {
 /** Turns segment values into a `conic-gradient` for the status donut. */
 export function donutGradient(segments: readonly DonutSegment[]): string {
   const total = segments.reduce((sum, segment) => sum + segment.value, 0);
-  if (total === 0) return 'conic-gradient(#e5e5e5 0% 100%)';
+  if (total === 0) return 'conic-gradient(var(--border-subtle) 0% 100%)';
   let cursor = 0;
   const stops = segments
     .filter((segment) => segment.value > 0)

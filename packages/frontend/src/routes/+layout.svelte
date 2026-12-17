@@ -12,6 +12,7 @@
   import SidebarContent from '#lib/components/sidebar-content.svelte';
   import { Toaster } from '#lib/components/ui/sonner/index.js';
   import { resolveShell } from '#lib/shell.js';
+  import { themeState } from '#lib/theme-state.svelte.js';
   import './layout.css';
 
   let { children } = $props();
@@ -54,6 +55,7 @@
   });
 
   onMount(() => {
+    themeState.init();
     collapsed = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
     collapsedReady = true;
   });
@@ -219,7 +221,7 @@
       <button
         type="button"
         tabindex="-1"
-        class="absolute inset-0 h-full w-full bg-black/40"
+        class="absolute inset-0 h-full w-full bg-scrim"
         aria-label="Close navigation"
         onclick={() => void closeDrawer()}
       ></button>
@@ -251,4 +253,4 @@
   {/if}
 {/if}
 
-<Toaster position="bottom-right" richColors closeButton />
+<Toaster position="bottom-right" closeButton />
